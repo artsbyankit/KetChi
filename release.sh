@@ -1,7 +1,7 @@
 #!/bin/bash
 # Makes a new KetChi that installs over the last one: ./release.sh 0.2.0
 # Puts KetChi-0.2.0.apk and its checksum in the folder above this one.
-set -euo pipefail
+set -eEuo pipefail
 cd "$(dirname "$0")"
 name=${1:-}
 [[ $name =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Say which version, for example: ./release.sh 0.2.0"; exit 1; }
@@ -20,22 +20,25 @@ printf '%s\n' "$old" | sed "s/^code=.*/code=$code/; s/^name=.*/name=$name/" > ve
 
 (cd rust && "$HOME/.cargo/bin/cargo" test --locked --quiet)
 ./gradlew --console=plain --quiet lintRelease assembleRelease
-built=app/build/outputs/apk/release/app-release.apk
-
-# The same key as always, a higher number than before, and not a test build.
-[ "$("$tools/apksigner" verify --print-certs "$built" | sed -n 's/.*certificate SHA-256 digest: //p')" = "$(cat "$key/fingerprint.txt")" ]
-about=$("$tools/aapt2" dump badging "$built")
-grep -q "^package: name='app.ketchi' versionCode='$code' versionName='$name'" <<< "$about"
-[ "$(grep -c application-debuggable <<< "$about" || true)" = 0 ]
-# Nothing about whoever built it, and no password.
+# The same key as always, a higher number than before, not a test build, and nothing about whoever built it.
 password=$(sed -n 's/^password=//p' "$key/key.properties")
-found=$(unzip -p "$built" | LC_ALL=C grep -acF -e "$HOME" -e "$password" || true)
-[ "$found" = 0 ]
+check() {
+    [ "$("$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')" = "$(cat "$key/fingerprint.txt")" ]
+    about=$("$tools/aapt2" dump badging "$1")
+    grep -q "^package: name='app.ketchi' versionCode='$code' versionName='$name'" <<< "$about"
+    grep -q "^native-code: '$2'\$" <<< "$about"
+    [ "$(grep -c application-debuggable <<< "$about" || true)" = 0 ]
+    [ "$(unzip -p "$1" | LC_ALL=C grep -acF -e "$HOME" -e "$password" || true)" = 0 ]
+}
+built=app/build/outputs/apk/release
+check $built/app-arm64-v8a-release.apk arm64-v8a
+check $built/app-armeabi-v7a-release.apk armeabi-v7a
 
-cp "$built" "$apk"
+cp $built/app-arm64-v8a-release.apk "$apk"
 (cd .. && shasum -a 256 "KetChi-$name.apk" | tee "KetChi-$name.apk.sha256")
-# For GitHub: the same name every time, so links to the latest version keep working.
+# For GitHub: the same names every time, so links to the latest version keep working.
 mkdir -p ../KetChi-github
-cp "$built" ../KetChi-github/KetChi.apk
-(cd ../KetChi-github && shasum -a 256 KetChi.apk > KetChi.apk.sha256)
+cp "$apk" ../KetChi-github/KetChi.apk
+cp $built/app-armeabi-v7a-release.apk ../KetChi-github/KetChi-32bit.apk
+(cd ../KetChi-github && for file in KetChi KetChi-32bit; do shasum -a 256 $file.apk > $file.apk.sha256; done)
 echo "KetChi $name (number $code) is ready: $(cd .. && pwd)/KetChi-$name.apk"

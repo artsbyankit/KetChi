@@ -64,6 +64,9 @@ class PhoneLink private constructor(context: Context) {
     fun cancel() = act(CANCEL)
     fun forgetPartner() = act(FORGET)
 
+    /** Android may have put KetChi to sleep while another app was in front. Reach out again at once. */
+    fun wake() = act(NETWORK_CHANGED)
+
     private fun act(what: Int, code: String = "") {
         if (handle != 0L) Native.linkDo(handle, what, code)
     }

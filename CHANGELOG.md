@@ -1,5 +1,16 @@
 # What changed
 
+## 0.1.4
+
+- `KetChi-32bit.apk` is for phones with 32-bit Android, as some cheaper phones have
+- Signed in the older ways too, for phones whose installer looks for them
+- About half the download: 47 MB instead of 85
+- A deleted movie can no longer be mistaken for another video on your phone
+- "Start watching" before you're connected opens the page to connect, not a question about a server
+- Your partner can find you again right after you send your code from another app
+- The connection starts by itself later if it couldn't at first, and a damaged pairing file no longer blocks a new one
+- Moving to a new phone no longer copies your messages or the key to your partner's phone
+
 ## 0.1.3
 
 The first public version.

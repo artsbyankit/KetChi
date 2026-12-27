@@ -5,7 +5,8 @@ KetChi has no accounts, ads or tracking. Whoever makes KetChi receives nothing f
 ## What stays on your phones
 
 - **Messages, movie dates and the connection to your partner** are in KetChi's own storage on both phones. Updates keep
-  them. Uninstalling KetChi or clearing its data deletes them from that phone. Android's cloud backup leaves them out.
+  them. Uninstalling KetChi or clearing its data deletes them from that phone. Android's cloud backup leaves them out, and so does
+  moving to a new phone: connect again there with a new code.
 - **Photos you take during a call** are in the album KetChi on the phone of whoever took them. If a photo app on that phone
   backs up your albums, it may back these up too.
 - **Calls** aren't recorded. KetChi looks for faces and movement on the phone itself to place the picture.

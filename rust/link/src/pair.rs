@@ -10,7 +10,7 @@ use std::time::Duration;
 use iroh::endpoint::{presets, RecvStream, SendStream};
 use iroh::{Endpoint, EndpointId, SecretKey};
 use sha2::{Digest, Sha256};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 
 use crate::{Failure, Partner, Reason, Shared, State};
 
@@ -81,6 +81,7 @@ pub(crate) async fn invite(
     device: &Endpoint,
     code: &str,
     mut answers: mpsc::UnboundedReceiver<bool>,
+    changed: &Notify,
 ) -> Result<Partner, Reason> {
     let inviting = || {
         shared.show(Some(State::Inviting {
@@ -95,8 +96,15 @@ pub(crate) async fn invite(
         .await
         .map_err(|_| Reason::Lost)?;
     loop {
-        let incoming = place.accept().await.ok_or(Reason::Lost)?;
-        let Ok(visitor) = incoming.await else {
+        let incoming = tokio::select! {
+            incoming = place.accept() => incoming.ok_or(Reason::Lost)?,
+            // Someone who sends the code leaves KetChi for a moment, and Android may put it to sleep.
+            _ = changed.notified() => {
+                place.network_change().await;
+                continue;
+            }
+        };
+        let Ok(Ok(visitor)) = tokio::time::timeout(Duration::from_secs(15), incoming).await else {
             continue;
         };
         while answers.try_recv().is_ok() {} // meant for an earlier visitor

@@ -75,3 +75,9 @@ Found while testing. A bug counts as fixed only once the check that found it pas
 | 69 | Right after pairing, KetChi still asked to invite the partner | Fixed | On the phone |
 | 70 | With the partner away, KetChi said they were choosing a movie | Fixed | On the phone |
 | 71 | The page for typing a code named a button that no longer exists | Fixed | From the code |
+| 72 | "App not installed" on an Oppo with Android 12 | Checking: that phone was full; a smaller download, older signatures and 32-bit support added | On that phone |
+| 73 | "Start watching" before connecting asked for a server's address | Fixed | On the phone |
+| 74 | After sending the code from another app, the partner might not find this phone | Fixed | On the phone |
+| 75 | If the connection couldn't start once, it stayed off until KetChi was restarted | Fixed | From the code |
+| 76 | Moving to a new phone copied the pairing key and messages | Fixed | From the code |
+| 77 | After a movie was deleted, KetChi could choose another video that got its address in Android | Fixed | On the phone |

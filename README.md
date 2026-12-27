@@ -11,7 +11,7 @@
 <h3 align="center"><a href="https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi.apk">Download for Android</a></h3>
 
 <p align="center">
-  For 64-bit phones with Android 11 or newer ·
+  For phones with Android 11 or newer ·
   <a href="CHANGELOG.md">What changed</a> ·
   <a href="PRIVACY.md">Privacy</a> ·
   <a href="docs/DEVELOPING.md">Work on KetChi</a>
@@ -41,7 +41,7 @@ been tried between two phones yet. If something goes wrong, please [say so](http
 ## Start
 
 1. Both of you [download KetChi](https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi.apk) and open the
-   file. Android asks whether your browser may install apps; allow it.
+   file. Android asks whether your browser may install apps; allow it. Use Chrome, not the browser inside a chat app.
 2. One of you chooses a movie, then taps **Send invitation** and **Show my code**.
 3. The other opens **Settings > Your partner**, taps **Type their code** and types it.
 4. Both phones show three little pictures. If they're the same, tap **Yes, connect us**. You only do this once.
@@ -50,6 +50,10 @@ been tried between two phones yet. If something goes wrong, please [say so](http
 KetChi plays movies you already have on your phone. It doesn't come with any. It works well with
 [BandwidthGoblin](https://github.com/artsbyankit/BandwidthGoblin), a free download manager, which is getting a Firefox
 extension soon.
+
+**"App not installed"?** Make sure the phone has at least 1 GB of space left, remove any older test version of KetChi, and
+download the file again in Chrome. If it still says so, the phone may need
+[the version for 32-bit phones](https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi-32bit.apk).
 
 **To update,** download the new version and open it. Don't uninstall the old one first: that deletes your messages and the
 connection between your phones.

@@ -340,9 +340,9 @@ fn chapter_track(file: &mut (impl Read + Seek), moov: &[u8]) -> io::Result<Vec<C
         _ => return Ok(Vec::new()),
     };
     let same_size = numbers(sizes, 4, 4).first().copied().unwrap_or(0);
-    let count = numbers(sizes, 8, 4).first().copied().unwrap_or(0) as usize;
+    let count = numbers(sizes, 8, 4).first().copied().unwrap_or(0);
     let sizes = if same_size > 0 {
-        vec![same_size; count.min(MAX_CHAPTERS)]
+        vec![same_size; count.min(MAX_CHAPTERS as u64) as usize]
     } else {
         numbers(sizes, 12, 4)
     };
@@ -350,7 +350,7 @@ fn chapter_track(file: &mut (impl Read + Seek), moov: &[u8]) -> io::Result<Vec<C
         .as_chunks::<2>()
         .0
         .iter()
-        .flat_map(|run| std::iter::repeat_n(run[1], (run[0] as usize).min(MAX_CHAPTERS)))
+        .flat_map(|run| std::iter::repeat_n(run[1], run[0].min(MAX_CHAPTERS as u64) as usize))
         .collect::<Vec<_>>();
     // How many texts each chunk holds.
     let runs = numbers(table(b"stsc").unwrap_or_default(), 8, 4);

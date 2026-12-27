@@ -145,17 +145,22 @@ fn write(file: &Path, saved: &Saved) -> io::Result<()> {
 
 fn read(file: &Path) -> io::Result<Saved> {
     match std::fs::read(file) {
-        Ok(json) => Ok(serde_json::from_slice(&json)?),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let saved = Saved {
-                key: SecretKey::generate().to_bytes(),
-                partner: None,
-            };
-            write(file, &saved)?;
-            Ok(saved)
+        Ok(json) => {
+            if let Ok(saved) = serde_json::from_slice(&json) {
+                return Ok(saved);
+            }
+            // Damaged. The two of them can connect again, which they couldn't if this stayed.
+            std::fs::rename(file, file.with_extension("damaged"))?;
         }
-        Err(error) => Err(error),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
     }
+    let saved = Saved {
+        key: SecretKey::generate().to_bytes(),
+        partner: None,
+    };
+    write(file, &saved)?;
+    Ok(saved)
 }
 
 impl Link {
@@ -269,8 +274,11 @@ async fn run(
     let Ok(door) = TcpListener::from_std(door) else {
         return;
     };
-    let Ok(endpoint) = open(&shared).await else {
-        return;
+    let endpoint = loop {
+        match open(&shared).await {
+            Ok(endpoint) => break endpoint,
+            Err(_) => tokio::time::sleep(DIAL_AGAIN).await,
+        }
     };
     // The relay is only for ourselves and the partner, so it has its own door.
     let relay = async {
@@ -311,7 +319,8 @@ async fn run(
                     answers = Some(sender);
                     pairing = Some(tokio::spawn(async move {
                         let code = pair::new_code();
-                        let partner = pair::invite(&shared, &endpoint, &code, receiver).await;
+                        let partner =
+                            pair::invite(&shared, &endpoint, &code, receiver, &changed).await;
                         finish(&shared, partner, &changed);
                     }));
                 } else if let Command::Join(code) = command {

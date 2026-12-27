@@ -4,7 +4,7 @@
 
 You need JDK 17, Android SDK 36, NDK 27.3.13750724, Rust and `cargo-ndk`, plus the Android targets:
 
-    rustup target add aarch64-linux-android x86_64-linux-android
+    rustup target add aarch64-linux-android armv7-linux-androideabi
 
 Open this folder in Android Studio and press Run, or run `./gradlew assembleDebug` with `JAVA_HOME` and
 `ANDROID_HOME` set. Gradle builds the Rust library first. This makes "KetChi test", a separate app next to the real one.
@@ -14,8 +14,8 @@ Open this folder in Android Studio and press Run, or run `./gradlew assembleDebu
     ./release.sh 0.2.0
 
 This runs the tests, raises the version number, signs the app and puts `KetChi-0.2.0.apk` and its checksum,
-`KetChi-0.2.0.apk.sha256`, in the folder above this one. `../KetChi-github` gets the same app as `KetChi.apk`, to attach
-to a GitHub release. Send the APK and open it on the phone: it installs over the old
+`KetChi-0.2.0.apk.sha256`, in the folder above this one. `../KetChi-github` gets the files to
+attach to a GitHub release: `KetChi.apk`, and `KetChi-32bit.apk` for phones with 32-bit Android. Send the APK and open it on the phone: it installs over the old
 version and keeps the pairing and messages.
 
 - **The key:** phones only accept an update signed with the same key. It is in `../KetChi-key`, or wherever `KETCHI_KEY`

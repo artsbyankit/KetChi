@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
         val file = uri?.let { SubtitleFile(it, fileName(it).orEmpty()) }
         if (file != null && file.isSupported) {
             keepAccess(file.uri)
-            prefs.edit().putString("subtitles", file.uri.toString()).apply()
+            saveFile("subtitles", file.uri)
             subtitles = file
         } else if (file != null) {
             toast(R.string.bad_subtitles)
@@ -592,7 +592,7 @@ class MainActivity : ComponentActivity() {
             .map { SubtitleFile(it, fileName(it).orEmpty()) }.find(SubtitleFile::isSupported)
         if (found != null) {
             subtitles = found
-            prefs.edit().putString("subtitles", found.uri.toString()).apply()
+            saveFile("subtitles", found.uri)
         }
         Toast.makeText(this, getString(R.string.movie_received, name), Toast.LENGTH_LONG).show()
     }
@@ -1109,7 +1109,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun chooseMovie(uri: Uri) {
-        prefs.edit().putString("movie", uri.toString()).remove("subtitles").apply()
+        saveFile("movie", uri)
+        prefs.edit().remove("subtitles").apply()
         setStreaming(false)
         subtitles = null
         showMovie(uri)
@@ -1305,8 +1306,17 @@ class MainActivity : ComponentActivity() {
     private fun savedFile(key: String): Uri? {
         val uri = Uri.parse(prefs.getString(key, null) ?: return null)
         val found = uri.authority == MediaStore.AUTHORITY && library.canSearch()
-        return uri.takeIf { found || contentResolver.persistedUriPermissions.any { it.uri == uri } }
+        if (!found && contentResolver.persistedUriPermissions.none { it.uri == uri }) return null
+        if (isStill(uri, prefs.getString("$key.name", null))) return uri
+        prefs.edit().remove(key).remove("$key.name").remove("position:$uri").apply()
+        return null
     }
+
+    private fun saveFile(key: String, uri: Uri) =
+        prefs.edit().putString(key, uri.toString()).putString("$key.name", fileName(uri)).apply()
+
+    /** Once a file is deleted, Android can give its address to another one, which may be private. */
+    private fun isStill(uri: Uri, name: String?) = name != null && fileName(uri) == name
 
     /** Made up on first use. Accepting an invitation replaces it with the partner's. */
     private fun code(): String = (linkState as? LinkState.Paired)?.room ?: prefs.getString("code", null)?.takeIf(codePattern::matches)
@@ -1326,10 +1336,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun joinParty() {
-        val address = relay() ?: return askForServer(::joinParty)
+        val address = relay() ?: return showPairing()
         val code = code()
         val uri = (if (streaming) Uri.parse("$PARTNER_SCHEME://partner/$code") else movie)
             ?: return askForMovie()
+        if (!streaming && !isStill(uri, prefs.getString("movie.name", null))) {
+            savedFile("movie") // forgets it
+            movie = null
+            movieInfo = null
+            showMovieRow(null)
+            showNextStep()
+            return askForMovie()
+        }
 
         val joined = Party(address, code, clientId())
         party = joined
@@ -1715,6 +1733,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        link.wake()
         ui.root.post { if (party != null) keepCallGoing(inCall()) }
         call?.pauseCamera(false)
         call?.sendAway(false)
