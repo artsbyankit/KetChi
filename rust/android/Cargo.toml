@@ -1,0 +1,18 @@
+[package]
+name = "ketchi-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21"
+ketchi-client.workspace = true
+ketchi-core.workspace = true
+ketchi-link.workspace = true
+ndk-context = "0.1"
+serde.workspace = true
+serde_json.workspace = true

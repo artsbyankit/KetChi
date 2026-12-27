@@ -1,0 +1,20 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+node_modules/
+.DS_Store
+
+target/
+app/src/main/jniLibs/
+
+# Signing keys never belong here.
+*.p12
+*.jks
+*.keystore
+key.properties
+
+.kotlin/
+*.apk
+*.log

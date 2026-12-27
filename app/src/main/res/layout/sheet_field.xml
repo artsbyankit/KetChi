@@ -1,0 +1,7 @@
+<EditText xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:imeOptions="actionDone|flagNoExtractUi"
+    android:importantForAutofill="no"
+    android:maxLength="200"
+    android:singleLine="true" />

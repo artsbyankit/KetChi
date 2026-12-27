@@ -1,0 +1,21 @@
+[package]
+name = "ketchi-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ketchi-core.workspace = true
+serde.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
+sha2 = "0.10"
+tokio.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+ketchi-relay.workspace = true
+tokio = { workspace = true, features = ["io-util"] }

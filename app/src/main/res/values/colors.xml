@@ -1,0 +1,30 @@
+<resources>
+    <!-- The logo's own colours. -->
+    <color name="blue">#93B6E7</color>
+    <color name="pink">#F9B8B9</color>
+    <color name="heart">#7CCBF5</color>
+    <color name="white">#FFFFFF</color>
+    <color name="on_pastel">#262626</color>
+    <!-- Fills a button that has to be held. -->
+    <color name="hold">#99F9B8B9</color>
+    <!-- The microphone or camera is off. -->
+    <color name="off">#80FFFFFF</color>
+    <!-- The gradient, from light to deep. -->
+    <color name="sky_pale">#D9CBE9FD</color>
+    <color name="sky_top">#3781FC</color>
+    <color name="sky_middle">#2E9BE8</color>
+    <color name="sky_deep">#F21951FC</color>
+    <!-- Everything else stays black and white. -->
+    <color name="sheet">#FFFFFF</color>
+    <color name="text">#141414</color>
+    <color name="text_quiet">#99141414</color>
+    <color name="line">#14141414</color>
+    <color name="field">#0D141414</color>
+    <color name="ink">#141414</color>
+    <color name="on_ink">#FFFFFF</color>
+    <color name="ripple">#1F141414</color>
+    <color name="accent">#1951FC</color>
+    <color name="popup">#FFFFFF</color>
+    <!-- Behind "online", on the gradient. -->
+    <color name="partner_pill">#B3FFFFFF</color>
+</resources>

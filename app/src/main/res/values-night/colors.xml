@@ -1,0 +1,18 @@
+<resources>
+    <color name="sky_pale">#8C93B6E7</color>
+    <color name="sky_top">#1951FC</color>
+    <color name="sky_middle">#0B2CB1</color>
+    <color name="sky_deep">#F20B2CB1</color>
+    <color name="sheet">#000000</color>
+    <color name="text">#FFFFFF</color>
+    <color name="text_quiet">#A6FFFFFF</color>
+    <color name="line">#24FFFFFF</color>
+    <color name="field">#1FFFFFFF</color>
+    <color name="ink">#FFFFFF</color>
+    <color name="on_ink">#141414</color>
+    <color name="ripple">#33FFFFFF</color>
+    <color name="accent">#93B6E7</color>
+    <color name="popup">#161616</color>
+    <!-- Behind "online", on the gradient. -->
+    <color name="partner_pill">#8C141414</color>
+</resources>

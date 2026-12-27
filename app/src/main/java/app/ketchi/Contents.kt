@@ -1,0 +1,201 @@
+package app.ketchi
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.text.InputType
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** A title, a few words, a list and one or two buttons: what every sheet and page is made of. */
+@Suppress("UNCHECKED_CAST") // T is always the class itself, so calls can follow each other
+abstract class Contents<T : Contents<T>>(
+    protected val activity: Activity,
+    layout: Int,
+    title: String,
+    text: String?,
+) {
+    protected val root: View = activity.layoutInflater.inflate(layout, null)
+    private val items: ViewGroup = root.findViewById(R.id.items)
+    private val primary: Button = root.findViewById(R.id.primary)
+    private val secondary: Button = root.findViewById(R.id.secondary)
+    protected var field: EditText? = null
+        private set
+
+    init {
+        root.findViewById<TextView>(R.id.title).text = title
+        (items.parent.parent as View).clipToOutline = true // keeps a long list inside the round corners
+        root.findViewById<TextView>(R.id.text).show(text)
+    }
+
+    protected abstract fun close()
+
+    private fun TextView.show(words: String?) {
+        text = words
+        visibility = if (words == null) View.GONE else View.VISIBLE
+    }
+
+    private fun <V : View> add(layout: Int): V {
+        val view = activity.layoutInflater.inflate(layout, items, false) as V
+        items.addView(view)
+        return view
+    }
+
+    /** One choice from a list. With [stay], choosing it doesn't close the list. */
+    fun item(title: String, detail: String? = null, stay: Boolean = false, chosen: () -> Unit): T {
+        val button = add<Button>(R.layout.sheet_item)
+        button.showRow(title, detail)
+        button.setOnClickListener {
+            if (!stay) close()
+            chosen()
+        }
+        return this as T
+    }
+
+    fun item(title: Int, stay: Boolean = false, chosen: () -> Unit) =
+        item(activity.getString(title), null, stay, chosen)
+
+    /** A choice with a picture, which may arrive later through the returned function. */
+    fun pictureItem(
+        title: String,
+        detail: String,
+        stay: Boolean = false,
+        chosen: () -> Unit,
+    ): (Bitmap?) -> Unit {
+        val row = add<View>(R.layout.movie_item)
+        row.findViewById<TextView>(R.id.name).text = title
+        row.findViewById<TextView>(R.id.detail).text = detail
+        val picture = row.findViewById<ImageView>(R.id.picture)
+        picture.clipToOutline = true
+        row.setOnClickListener {
+            if (!stay) close()
+            chosen()
+        }
+        return { if (it != null) picture.setImageBitmap(it) }
+    }
+
+    /** The small feelings to send, side by side. */
+    fun reactions(chosen: (Reaction) -> Unit): T {
+        val row = add<LinearLayout>(R.layout.reaction_row)
+        for (reaction in Reaction.entries) {
+            val view = if (reaction.sign == null) {
+                ImageView(activity).apply {
+                    setImageResource(reaction.picture ?: R.drawable.bubbles)
+                    scaleType = ImageView.ScaleType.CENTER
+                }
+            } else {
+                TextView(activity).apply {
+                    text = reaction.sign
+                    setTextColor(activity.getColor(R.color.text)) // a see-through colour would fade the pictures too
+                    textSize = 26f
+                    gravity = Gravity.CENTER
+                }
+            }
+            view.contentDescription = activity.getString(reaction.title)
+            view.setBackgroundResource(R.drawable.round_ripple)
+            view.setOnClickListener {
+                close()
+                chosen(reaction)
+            }
+            row.addView(view, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        }
+        return this as T
+    }
+
+    /** A line in large letters, such as the party code. */
+    fun large(words: String): T {
+        add<TextView>(R.layout.large_text).text = words
+        return this as T
+    }
+
+    /** Something to type. The answer goes to [done], which returns whether it's any good. */
+    fun field(value: String, hint: Int, type: Int, button: Int, done: (String) -> Boolean): T {
+        val field = add<EditText>(R.layout.sheet_field)
+        this.field = field
+        field.inputType = InputType.TYPE_CLASS_TEXT or type
+        field.setHint(hint)
+        field.setText(value)
+        field.setSelection(field.length())
+        val finish = { if (done(field.text.toString().trim())) close() }
+        field.setOnEditorActionListener { _, action, key ->
+            val enter = key?.keyCode == KeyEvent.KEYCODE_ENTER && key.action == KeyEvent.ACTION_DOWN
+            if (action == EditorInfo.IME_ACTION_DONE || enter) finish()
+            true
+        }
+        primary.show(activity.getString(button))
+        primary.setOnClickListener { finish() }
+        return this as T
+    }
+
+    fun primary(words: Int, stay: Boolean = false, chosen: () -> Unit) = button(primary, words, stay, chosen)
+
+    fun secondary(words: Int, stay: Boolean = false, chosen: () -> Unit = {}) =
+        button(secondary, words, stay, chosen)
+
+    /** For what can't be undone: hold the button until it has filled up. Letting go stops it. */
+    @SuppressLint("ClickableViewAccessibility") // a screen reader's double tap still works, through the click listener
+    fun holdPrimary(words: Int, chosen: () -> Unit): T {
+        primary(words, chosen = chosen)
+        val pill = GradientDrawable().apply {
+            cornerRadius = 100 * activity.resources.displayMetrics.density
+            setColor(activity.getColor(R.color.hold))
+        }
+        val fill = ClipDrawable(pill, Gravity.START, ClipDrawable.HORIZONTAL)
+        primary.background = LayerDrawable(arrayOf(primary.background, fill))
+        val filling = ValueAnimator.ofInt(0, FULL)
+        filling.interpolator = LinearInterpolator()
+        filling.addUpdateListener { fill.level = it.animatedValue as Int }
+        // Not the animation's end: phones can have animations turned off, which end at once.
+        val held = Runnable {
+            primary.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            close()
+            chosen()
+        }
+        primary.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.parent.requestDisallowInterceptTouchEvent(true)
+                    filling.duration = HOLD_MS
+                    filling.start()
+                    view.postDelayed(held, HOLD_MS)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.removeCallbacks(held)
+                    filling.cancel()
+                    fill.level = 0
+                }
+            }
+            true
+        }
+        return this as T
+    }
+
+    private fun button(button: Button, words: Int, stay: Boolean, chosen: () -> Unit): T {
+        button.show(activity.getString(words))
+        button.setOnClickListener {
+            if (!stay) close()
+            chosen()
+        }
+        return this as T
+    }
+
+    private companion object {
+        const val FULL = 10_000 // where a ClipDrawable shows everything
+        const val HOLD_MS = 2_500L
+    }
+}

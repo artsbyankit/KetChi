@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie night on KetChi</title>
+<style>
+  :root { color-scheme: light dark; --sheet: #fff; --text: #111318; --quiet: #6b6f76; --ink: #141414; --on-ink: #fff }
+  @media (prefers-color-scheme: dark) {
+    :root { --sheet: #121212; --text: #fff; --quiet: #a3a6ab; --ink: #f7f7f7; --on-ink: #121212 }
+  }
+  * { box-sizing: border-box; margin: 0 }
+  body {
+    min-height: 100vh; min-height: 100dvh; display: flex; align-items: flex-end; justify-content: center;
+    font: 17px/1.45 system-ui, sans-serif; color: var(--text);
+    background:
+      radial-gradient(60% 40% at 100% 45%, #1951fc, transparent),
+      radial-gradient(45% 45% at 35% 30%, #a9cdf0, transparent),
+      linear-gradient(#3781fc, #2f9be0);
+  }
+  main { width: 100%; max-width: 480px; padding: 40px 24px 48px; border-radius: 36px 36px 0 0; background: var(--sheet); text-align: center }
+  h1 { font-size: 28px; line-height: 1.2; font-weight: 600 }
+  p { margin-top: 12px; color: var(--quiet) }
+  a { display: block; margin: 32px 0 20px; padding: 18px; border-radius: 99px; background: var(--ink); color: var(--on-ink); font-weight: 600; text-decoration: none }
+</style>
+<main>
+  <h1>You’re invited to a movie night</h1>
+  <p>Watch the same movie together, wherever you both are.</p>
+  <a href="{link}">Open KetChi</a>
+  <p>Don’t have the app yet? Ask your partner to send it to you, then tap this link again.</p>
+</main>
+</html>

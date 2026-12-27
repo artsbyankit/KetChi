@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/sheet">
+
+    <FrameLayout
+        android:id="@+id/watch"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black"
+        android:visibility="gone">
+
+        <!-- Behind the movie: only the black bars show it. -->
+        <app.ketchi.CallTile
+            android:id="@+id/callTile"
+            android:layout_width="168dp"
+            android:layout_height="118dp"
+            android:contentDescription="@string/call"
+            android:visibility="gone">
+
+            <app.ketchi.CallVideo
+                android:id="@+id/partnerVideo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <TextView
+                android:id="@+id/callStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:padding="12dp"
+                android:textColor="@color/white"
+                android:textSize="14sp" />
+
+            <app.ketchi.CallVideo
+                android:id="@+id/ownVideo"
+                android:layout_width="58dp"
+                android:layout_height="33dp"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="6dp" />
+        </app.ketchi.CallTile>
+
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/playerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:controller_layout_id="@layout/player_controls"
+            app:pause_icon="@drawable/pause"
+            app:play_icon="@drawable/play"
+            app:show_buffering="never"
+            app:show_subtitle_button="true" />
+
+        <app.ketchi.SubtitlesView
+            android:id="@+id/subtitles"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <app.ketchi.LoaderView
+            android:id="@+id/loader"
+            android:layout_width="88dp"
+            android:layout_height="88dp"
+            android:layout_gravity="center" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_margin="24dp"
+            android:background="@drawable/player_pill"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="12dp"
+            android:textColor="@color/white" />
+
+        <!-- The controls while the call fills the screen. -->
+        <FrameLayout
+            android:id="@+id/faces"
+            android:outlineProvider="none"
+            android:translationZ="2dp"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/facesLeave"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="top|start"
+                android:layout_margin="24dp"
+                android:background="@drawable/round_ripple"
+                android:contentDescription="@string/leave"
+                android:src="@drawable/close" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:background="@drawable/faces_shade"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingTop="40dp"
+                android:paddingBottom="20dp">
+
+                <TextView
+                    android:id="@+id/facesMovie"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:background="@drawable/player_pill"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:paddingHorizontal="24dp"
+                    android:text="@string/faces_back"
+                    android:textColor="@color/white"
+                    android:textSize="15sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp">
+
+                    <ImageButton
+                        android:id="@+id/facesTurn"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:background="@drawable/round_ripple"
+                        android:contentDescription="@string/call_turn"
+                        android:src="@drawable/camera_turn" />
+
+                    <ImageButton
+                        android:id="@+id/facesCamera"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:background="@drawable/round_ripple"
+                        android:contentDescription="@string/call_hide_me"
+                        android:src="@drawable/call" />
+
+                    <ImageButton
+                        android:id="@+id/facesMicrophone"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:background="@drawable/round_ripple"
+                        android:contentDescription="@string/call_microphone_off"
+                        android:src="@drawable/microphone" />
+
+                    <ImageButton
+                        android:id="@+id/facesSay"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:background="@drawable/round_ripple"
+                        android:contentDescription="@string/say_title"
+                        android:src="@drawable/say" />
+
+                    <ImageButton
+                        android:id="@+id/facesHangUp"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:background="@drawable/round_ripple"
+                        android:contentDescription="@string/call_end"
+                        android:src="@drawable/hang_up" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <app.ketchi.ReactionsView
+            android:id="@+id/reactions"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:outlineProvider="none"
+            android:translationZ="2dp" />
+
+        <!-- Stays until either of them taps it away. -->
+        <TextView
+            android:id="@+id/pinned"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="80dp"
+            android:accessibilityLiveRegion="polite"
+            android:background="@drawable/said"
+            android:drawablePadding="10dp"
+            android:gravity="center_vertical"
+            android:maxWidth="420dp"
+            android:minHeight="48dp"
+            android:outlineProvider="none"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="10dp"
+            android:textColor="@color/white"
+            android:textSize="17sp"
+            android:translationZ="2dp"
+            android:visibility="gone"
+            android:drawableEnd="@drawable/close_small" />
+
+        <TextView
+            android:id="@+id/said"
+            android:outlineProvider="none"
+            android:translationZ="2dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="28dp"
+            android:layout_marginBottom="104dp"
+            android:accessibilityLiveRegion="polite"
+            android:background="@drawable/said"
+            android:maxWidth="360dp"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="10dp"
+            android:textColor="@color/white"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/heart"
+            android:outlineProvider="none"
+            android:translationZ="2dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="32dp"
+            android:layout_marginBottom="112dp"
+            android:contentDescription="@string/moment_taken"
+            android:src="@drawable/heart"
+            android:visibility="gone" />
+
+        <app.ketchi.LevelView
+            android:id="@+id/level"
+            android:outlineProvider="none"
+            android:translationZ="2dp"
+            android:layout_width="52dp"
+            android:layout_height="190dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginBottom="88dp" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/lobby"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <app.ketchi.GradientView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ScrollView
+            android:id="@+id/home"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="24dp"
+                android:paddingBottom="12dp">
+
+                <Space
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:minHeight="72dp" />
+
+                <ImageView
+                    android:id="@+id/logo"
+                    android:layout_width="124dp"
+                    android:layout_height="124dp"
+                    android:layout_gravity="center_horizontal"
+                    android:background="@drawable/sheet"
+                    android:contentDescription="@string/app_name"
+                    android:padding="18dp"
+                    android:src="@drawable/logo_blinking" />
+
+                <Space
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1.1"
+                    android:minHeight="24dp" />
+
+                <!-- "Online", on both phones. -->
+                <TextView
+                    android:id="@+id/partner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="14dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:background="@drawable/partner_pill"
+                    android:drawablePadding="8dp"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="8dp"
+                    android:textColor="@color/text"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/heading"
+                    style="@style/Heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/explanation"
+                    style="@style/Quiet"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="24dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/line" />
+
+                <Button
+                    android:id="@+id/chooseMovie"
+                    style="@style/Row.Main"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/line" />
+
+                <Button
+                    android:id="@+id/date"
+                    style="@style/Row.Main"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <Button
+                    android:id="@+id/primary"
+                    style="@style/Primary"
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:layout_marginTop="16dp" />
+
+                <Button
+                    android:id="@+id/secondary"
+                    style="@style/Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <FrameLayout
+            android:id="@+id/top"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <ImageButton
+                android:id="@+id/settings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="end"
+                android:layout_margin="12dp"
+                android:background="@drawable/round_ripple"
+                android:contentDescription="@string/settings"
+                android:src="@drawable/settings" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/pages"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </FrameLayout>
+</FrameLayout>

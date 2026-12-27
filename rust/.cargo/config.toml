@@ -1,0 +1,6 @@
+# Newer Android phones use 16 KB memory pages and refuse libraries aligned to less.
+[target.aarch64-linux-android]
+rustflags = ["-Clink-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-Clink-arg=-Wl,-z,max-page-size=16384"]

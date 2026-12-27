@@ -1,0 +1,12 @@
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/sheet</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:editTextStyle">@style/Field</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- The top of the gradient is blue in both modes, so the clock is always white. -->
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

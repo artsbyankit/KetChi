@@ -1,0 +1,448 @@
+//! Two simulated phones watch together through a slow connection to a real relay.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use ketchi_client::{Party, Status, Subtitles, Tick};
+use ketchi_core::SubtitleFormat;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{mpsc, watch};
+use tokio::time::sleep;
+
+async fn start_relay() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    serve(listener, Duration::from_secs(1));
+    address
+}
+
+fn serve(listener: TcpListener, grace: Duration) {
+    let app = ketchi_relay::app(ketchi_core::POLL_HOLD, grace, Default::default());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+}
+
+/// Forwards to the relay, delivering everything `delay` late in each direction.
+async fn slow_link(relay: SocketAddr, delay: Duration) -> String {
+    breakable_link(relay, delay).await.0
+}
+
+/// The same, with a switch: while it is `false`, connections are cut and new ones refused.
+async fn breakable_link(relay: SocketAddr, delay: Duration) -> (String, watch::Sender<bool>) {
+    let (switch, up) = watch::channel(true);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((phone, _)) = listener.accept().await {
+            if !*up.borrow() {
+                continue;
+            }
+            let (phone_in, phone_out) = phone.into_split();
+            let Ok(relay) = TcpStream::connect(relay).await else {
+                continue;
+            };
+            let (relay_in, relay_out) = relay.into_split();
+            let mut up = up.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = delayed(phone_in, relay_out, delay) => {}
+                    _ = delayed(relay_in, phone_out, delay) => {}
+                    Ok(_) = up.wait_for(|up| !up) => {}
+                }
+            });
+        }
+    });
+    (format!("http://{address}"), switch)
+}
+
+async fn delayed(
+    mut from: impl AsyncRead + Unpin,
+    mut to: impl AsyncWrite + Unpin,
+    delay: Duration,
+) {
+    let (queue, mut due) = mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
+    let read = async move {
+        let mut buffer = [0; 4096];
+        while let Ok(n @ 1..) = from.read(&mut buffer).await {
+            let _ = queue.send((tokio::time::Instant::now() + delay, buffer[..n].to_vec()));
+        }
+    };
+    let write = async move {
+        while let Some((at, bytes)) = due.recv().await {
+            tokio::time::sleep_until(at).await;
+            if to.write_all(&bytes).await.is_err() {
+                return;
+            }
+        }
+    };
+    tokio::join!(read, write);
+}
+
+/// Does what MainActivity does with a real player.
+struct Phone {
+    party: Party,
+    playing: bool,
+    position: f64,
+    speed: f64,
+    updated: Instant,
+    last: Option<Tick>,
+}
+
+impl Phone {
+    fn join(url: &str, n: u8) -> Phone {
+        let party = Party::join(
+            url,
+            "ABCD2345",
+            &format!("00000000-0000-4000-8000-00000000000{n}"),
+        );
+        Phone {
+            party,
+            playing: false,
+            position: 0.0,
+            speed: 1.0,
+            updated: Instant::now(),
+            last: None,
+        }
+    }
+
+    fn advance(&mut self) {
+        let elapsed = self.updated.elapsed().as_secs_f64() * 1_000.0;
+        self.updated = Instant::now();
+        if self.playing {
+            self.position += elapsed * self.speed;
+        }
+    }
+
+    fn tick(&mut self) {
+        self.advance();
+        let tick = self.party.tick(self.position as i64, false);
+        self.playing = tick.playing.unwrap_or(self.playing);
+        self.position = tick.seek.map_or(self.position, |seek| seek as f64);
+        self.speed = tick.speed as f64;
+        self.last = Some(tick);
+    }
+
+    fn act(&mut self, playing: bool, position: f64) {
+        self.advance();
+        self.playing = playing;
+        self.position = position;
+        self.party.viewer_acted(playing, position as i64);
+    }
+
+    fn status(&self) -> Status {
+        self.last.unwrap().status
+    }
+}
+
+async fn watch(a: &mut Phone, b: &mut Phone, time: Duration) {
+    let end = Instant::now() + time;
+    while Instant::now() < end {
+        a.tick();
+        b.tick();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    a.advance();
+    b.advance();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_phones_far_apart_stay_together() {
+    let relay = start_relay().await;
+    // 300 ms and 160 ms round trips: roughly opposite sides of the world.
+    let mut a = Phone::join(&slow_link(relay, Duration::from_millis(150)).await, 1);
+    let mut b = Phone::join(&slow_link(relay, Duration::from_millis(80)).await, 2);
+    a.party.opened(7_200_000, 0);
+    b.party.opened(7_200_000, 0);
+    watch(&mut a, &mut b, Duration::from_secs(4)).await;
+    assert_eq!(
+        (a.status(), b.status()),
+        (Status::Together, Status::Together)
+    );
+
+    a.act(true, 0.0);
+    watch(&mut a, &mut b, Duration::from_secs(8)).await;
+    println!(
+        "after play: {:.0} ms apart",
+        (a.position - b.position).abs()
+    );
+    assert!(a.playing && b.playing);
+    assert!((a.position - b.position).abs() < 100.0);
+
+    b.act(true, 3_600_000.0);
+    watch(&mut a, &mut b, Duration::from_secs(8)).await;
+    println!(
+        "after seek: {:.0} ms apart",
+        (a.position - b.position).abs()
+    );
+    assert!(a.position > 3_600_000.0 && b.position > 3_600_000.0);
+    assert!((a.position - b.position).abs() < 100.0);
+
+    let paused_at = a.position;
+    a.act(false, paused_at);
+    watch(&mut a, &mut b, Duration::from_secs(1)).await;
+    println!(
+        "after pause: {:.0} ms apart",
+        (a.position - b.position).abs()
+    );
+    assert!(!a.playing && !b.playing);
+    assert!((a.position - b.position).abs() <= 40.0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_pauses_the_partner() {
+    let relay = format!("http://{}", start_relay().await);
+    let mut a = Phone::join(&relay, 1);
+    let mut b = Phone::join(&relay, 2);
+    a.party.opened(60_000, 0);
+    b.party.opened(60_000, 0);
+    watch(&mut a, &mut b, Duration::from_millis(500)).await;
+    a.act(true, 0.0);
+    watch(&mut a, &mut b, Duration::from_millis(500)).await;
+    assert!(b.playing);
+
+    a.party.leave();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    b.tick();
+    assert!(!b.playing);
+    assert_eq!(b.status(), Status::WaitingForPartner);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_for_a_streamed_movie_keeps_the_partners_place() {
+    let url = slow_link(start_relay().await, Duration::from_millis(50)).await;
+    let (mut a, mut b) = (Phone::join(&url, 1), Phone::join(&url, 2));
+    a.party.opened(7_200_000, 0);
+    b.party.opened(7_200_000, 0);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+
+    // `b` is still loading at the start when `a` jumps ahead.
+    a.act(true, 600_000.0);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    b.party.tick(0, true);
+    b.party.hold(false);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let tick = b.party.tick(0, true);
+    assert_eq!(tick.playing, Some(false));
+    let position = tick.seek.expect("b should load where a is");
+    assert!((600_500..602_500).contains(&position), "{position}");
+    a.tick();
+    assert!((a.position - position as f64).abs() < 100.0 && !a.playing);
+
+    b.party.hold(true);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    a.tick();
+    assert!(a.playing && a.position >= position as f64);
+}
+
+/// The movie usually opens before the first look at the room, which must not wait for a change.
+#[tokio::test(flavor = "multi_thread")]
+async fn connecting_is_quick_even_if_the_movie_opens_first() {
+    let url = slow_link(start_relay().await, Duration::from_millis(50)).await;
+    let mut phone = Phone::join(&url, 1);
+    phone.party.opened(7_200_000, 0);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    phone.tick();
+    assert_eq!(phone.status(), Status::WaitingForPartner);
+}
+
+fn subtitles(text: &str) -> Subtitles {
+    Subtitles {
+        format: SubtitleFormat::Srt,
+        content: text.repeat(20_000).into_bytes(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn subtitles_travel_to_a_partner_who_has_none() {
+    let relay = start_relay().await;
+    let mut a = Phone::join(&slow_link(relay, Duration::from_millis(150)).await, 1);
+    let mut b = Phone::join(&slow_link(relay, Duration::from_millis(80)).await, 2);
+    a.party.opened(60_000, 0);
+    b.party.opened(60_000, 0);
+    a.party.share_subtitles(subtitles("hello"));
+    watch(&mut a, &mut b, Duration::from_secs(5)).await;
+    assert_eq!(b.party.take_subtitles(), Some(subtitles("hello")));
+    assert_eq!(b.party.take_subtitles(), None);
+    assert_eq!(a.party.take_subtitles(), None);
+    assert_eq!(
+        (a.status(), b.status()),
+        (Status::Together, Status::Together)
+    );
+
+    // Once both have their own, each keeps them.
+    b.party.share_subtitles(subtitles("hola"));
+    watch(&mut a, &mut b, Duration::from_secs(3)).await;
+    assert_eq!(a.party.take_subtitles(), None);
+    assert_eq!(b.party.take_subtitles(), None);
+}
+
+/// Two phones, already playing. The first one's connection can be cut.
+async fn playing_pair(relay: SocketAddr) -> (Phone, Phone, watch::Sender<bool>) {
+    let (url, switch) = breakable_link(relay, Duration::from_millis(50)).await;
+    let mut a = Phone::join(&url, 1);
+    let mut b = Phone::join(&format!("http://{relay}"), 2);
+    a.party.opened(7_200_000, 0);
+    b.party.opened(7_200_000, 0);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+    a.act(true, 600_000.0);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+    assert!(a.playing && b.playing);
+    (a, b, switch)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pause_pressed_during_a_short_outage_still_arrives() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let relay = listener.local_addr().unwrap();
+    serve(listener, Duration::from_secs(6));
+    let (mut a, mut b, switch) = playing_pair(relay).await;
+
+    switch.send(false).unwrap();
+    watch(&mut a, &mut b, Duration::from_secs(1)).await;
+    let paused_at = a.position;
+    a.act(false, paused_at);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+    assert!(!a.playing && b.playing);
+
+    switch.send(true).unwrap();
+    watch(&mut a, &mut b, Duration::from_secs(3)).await;
+    assert!(!a.playing && !b.playing);
+    assert!((a.position - paused_at).abs() <= 40.0 && (b.position - paused_at).abs() <= 40.0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_outage_pauses_both_and_they_can_carry_on() {
+    let (mut a, mut b, switch) = playing_pair(start_relay().await).await;
+    switch.send(false).unwrap();
+    watch(&mut a, &mut b, Duration::from_secs(12)).await;
+    assert!(!a.playing && !b.playing);
+    assert_eq!(
+        (a.status(), b.status()),
+        (Status::Connecting, Status::WaitingForPartner)
+    );
+
+    switch.send(true).unwrap();
+    watch(&mut a, &mut b, Duration::from_secs(3)).await;
+    assert_eq!(
+        (a.status(), b.status()),
+        (Status::Together, Status::Together)
+    );
+    assert!((a.position - b.position).abs() <= 40.0);
+    let resume_at = b.position;
+    b.act(true, resume_at);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+    assert!(a.playing && b.playing);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_restart_keeps_their_place() {
+    // The relay runs on its own runtime, so that shutting it down cuts every connection.
+    let start = |address: SocketAddr| {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let listener = std::net::TcpListener::bind(address).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let entered = runtime.enter();
+        serve(
+            TcpListener::from_std(listener).unwrap(),
+            Duration::from_secs(1),
+        );
+        drop(entered);
+        (runtime, address)
+    };
+    let (first, relay) = start("127.0.0.1:0".parse().unwrap());
+    let (mut a, mut b, _switch) = playing_pair(relay).await;
+    a.party.share_subtitles(subtitles("hello"));
+    watch(&mut a, &mut b, Duration::from_secs(1)).await;
+    assert!(b.party.take_subtitles().is_some());
+    let before = a.position;
+    first.shutdown_background();
+    watch(&mut a, &mut b, Duration::from_secs(1)).await;
+    let (second, _) = start(relay);
+    watch(&mut a, &mut b, Duration::from_secs(4)).await;
+
+    assert_eq!(
+        (a.status(), b.status()),
+        (Status::Together, Status::Together)
+    );
+    assert!(a.position >= before && a.position < before + 6_000.0);
+    assert!((a.position - b.position).abs() <= 40.0);
+    let resume_at = a.position;
+    a.act(true, resume_at);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+    assert!(a.playing && b.playing);
+    assert_eq!(
+        b.party.take_subtitles(),
+        None,
+        "the same subtitles were delivered twice"
+    );
+    second.shutdown_background();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_movie_can_be_streamed_from_the_partner() {
+    let url = slow_link(start_relay().await, Duration::from_millis(75)).await;
+    let movie: Arc<Vec<u8>> = Arc::new((0..12_345_678u32).map(|n| (n ^ (n >> 11)) as u8).collect());
+    let (host, guest) = (Phone::join(&url, 1), Phone::join(&url, 2));
+    host.party.opened(7_200_000, 0);
+    guest.party.ask_for_movie();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(host.party.partner_asks());
+    assert_eq!(guest.party.offered_size(), None);
+
+    let file = movie.clone();
+    let read = move |from: u64, length: usize| {
+        let end = file.len().min(from as usize + length);
+        Ok(file[from as usize..end].to_vec())
+    };
+    host.party.offer_movie(movie.len() as u64, Arc::new(read));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(!host.party.partner_asks());
+    assert_eq!(guest.party.offered_size(), Some(movie.len() as u64));
+
+    // Players look at the end of the file first, then read from the start.
+    let reader = guest.party.movie_reader();
+    let streamed = tokio::task::spawn_blocking(move || {
+        let read = |at: usize| loop {
+            if let Some(part) = reader.read(at as u64, Duration::from_millis(100)) {
+                return part;
+            }
+        };
+        assert_eq!(read(12_345_000).len(), 678);
+        let started = Instant::now();
+        let mut streamed = Vec::new();
+        while streamed.len() < 12_345_678 {
+            streamed.extend(read(streamed.len()));
+        }
+        let megabits = streamed.len() as f64 * 8e-6 / started.elapsed().as_secs_f64();
+        println!("streamed at {megabits:.0} Mbit/s");
+        assert!(
+            megabits > 20.0,
+            "too slow for a good copy: {megabits:.0} Mbit/s"
+        );
+        streamed
+    });
+    assert!(streamed.await.unwrap() == *movie);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn call_messages_arrive_once_and_in_order() {
+    let relay = start_relay().await;
+    let link = slow_link(relay, Duration::from_millis(60)).await;
+    let a = Party::join(&link, "CALL2345", "00000000-0000-4000-8000-000000000001");
+    let b = Party::join(&link, "CALL2345", "00000000-0000-4000-8000-000000000002");
+    sleep(Duration::from_millis(1500)).await;
+    let sent: Vec<String> = (0..20).map(|n| format!("message {n}")).collect();
+    for text in &sent {
+        a.send_signal(text.clone());
+    }
+    let mut got = Vec::new();
+    for _ in 0..80 {
+        got.extend(b.take_signals());
+        sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(got, sent);
+    assert!(a.take_signals().is_empty());
+    assert!(!a.ice_servers().is_empty());
+}
