@@ -26,6 +26,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
@@ -42,11 +43,18 @@ import androidx.media3.ui.SubtitleView
 import java.util.Date
 import app.ketchi.LoaderView
 import app.ketchi.MovieFiles
+import app.ketchi.Bars
 import app.ketchi.KeptMovie
 import app.ketchi.SubtitleFile
+import java.io.IOException
+import java.io.File
+import app.ketchi.copySubtitles
+import app.ketchi.OUR_SUBTITLES
+import androidx.media3.common.TrackSelectionOverride
 import app.ketchi.Mended
 import app.ketchi.MovieGap
 import app.ketchi.WHOLE
+import app.ketchi.blackBars
 import app.ketchi.around
 import app.ketchi.findGaps
 import app.ketchi.PartnerMovie
@@ -55,6 +63,7 @@ import app.ketchi.Status
 import app.ketchi.Tick
 import app.ketchi.readMovieInfo
 import kotlin.concurrent.thread
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 /**
@@ -66,6 +75,11 @@ import org.json.JSONObject
 /** With [waits], nothing plays before someone presses play, so a partner has time to come. */
 class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits: Boolean = false) : Screen(tv) {
     /** What lies over the movie. */
+    /** The same as in the phone app. */
+    private enum class Size(val title: Int) {
+        FIT(R.string.picture_fit), FILL(R.string.picture_fill), CROP(R.string.picture_crop), STRETCH(R.string.picture_stretch)
+    }
+
     private enum class Over { NOTHING, TIME, BUTTONS, BAR, SAYINGS, LANGUAGES, END }
 
     private val main = Handler(Looper.getMainLooper())
@@ -92,9 +106,47 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
 
     private val looks = tv.getSharedPreferences("player", Context.MODE_PRIVATE)
 
-    /** Fit, Fill or Stretch, as they left it in the last movie. */
-    private fun useSize(size: Int) {
-        picture.resizeMode = PICTURE_SIZES[size].first
+    /** As they left it in the last movie. */
+    private var size = Size.entries.find { it.name == looks.getString(SIZE, null) }
+        ?: Size.entries.getOrElse(looks.getInt(SIZE_UNTIL_0_1_9, 0)) { Size.FIT }
+    private var shape = 0f // of the movie's picture: its width by its height
+
+    /** Black bars that are part of the movie's own picture, once we have looked for them. */
+    private var bars: Bars? = null
+
+    /** Shows the picture in the chosen size, and tells the subtitles how much room is left below it. */
+    private fun fitPicture() {
+        val (wide, high) = view.width to view.height
+        if (wide == 0 || high == 0) return
+        val top = bars?.top ?: 0f
+        val bottom = bars?.bottom ?: 0f
+        val place = picture.layoutParams as FrameLayout.LayoutParams
+        var (newWide, newHigh) = MATCH_PARENT to MATCH_PARENT
+        var up = 0f
+        if (size == Size.CROP && shape > 0) {
+            // What is left without the bars takes the whole height. The sides are cut if there is too much of them.
+            newHigh = (high / (1 - top - bottom)).roundToInt()
+            newWide = (newHigh * shape).roundToInt()
+            up = (bottom - top) / 2 * newHigh
+        }
+        picture.resizeMode = when (size) {
+            Size.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            Size.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            Size.CROP -> if (shape > 0) AspectRatioFrameLayout.RESIZE_MODE_FILL else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            Size.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+        }
+        if (place.width != newWide || place.height != newHigh) {
+            place.width = newWide
+            place.height = newHigh
+            picture.layoutParams = place
+        }
+        picture.translationY = up
+        val shown = when {
+            shape <= 0 || size == Size.STRETCH -> high.toFloat()
+            size == Size.FIT -> minOf(high.toFloat(), wide / shape)
+            else -> maxOf(high.toFloat(), wide / shape)
+        }
+        subtitles.bar = if (size == Size.CROP) 0 else maxOf(0f, (high - shown) / 2 + bottom * shown).toInt()
     }
 
     /** Also when the rest of KetChi is light. */
@@ -127,13 +179,22 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         .apply { setBackgroundResource(R.drawable.bare) }
     private val forward = look.iconButton(R.drawable.jump_forward, R.string.player_forward) { jump(STEP_MS) }
         .apply { setBackgroundResource(R.drawable.bare) }
-    private val languages = LanguageList(look, tv.languages, player)
+    private val languages = LanguageList(look, tv.languages, player, object : LanguageList.Online {
+        override val movie get() = this@PlayerScreen.movie.run { uri.takeUnless { isTheirs } to file }
+        override fun use(file: File, name: String) = useOnline(file, name)
+        override var lightsUp
+            get() = subtitles.lightsUp
+            set(value) {
+                subtitles.lightsUp = value
+                looks.edit().putBoolean(LIGHT, value).apply()
+            }
+    })
     private val chooseLanguages = look.iconButton(R.drawable.subtitles, R.string.player_languages) { show(Over.LANGUAGES) }
     private val changeSize = look.iconButton(R.drawable.picture_size, R.string.picture_size) {
-        val next = (PICTURE_SIZES.indexOfFirst { it.first == picture.resizeMode } + 1) % PICTURE_SIZES.size
-        useSize(next)
-        looks.edit().putInt(SIZE, next).apply()
-        tv.say(tv.getString(PICTURE_SIZES[next].second))
+        size = Size.entries[(size.ordinal + 1) % Size.entries.size]
+        fitPicture()
+        looks.edit().putString(SIZE, size.name).apply()
+        tv.say(tv.getString(size.title))
         hideSoon()
     }
     private val say = look.iconButton(R.drawable.say, R.string.player_say) { show(Over.SAYINGS) }
@@ -318,7 +379,10 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         setBackgroundColor(0xB3000000.toInt())
     }
 
-    private val subtitles = SubtitlesView(tv)
+    private val subtitles = SubtitlesView(tv).apply {
+        clock = { player.currentPosition }
+        lightsUp = looks.getBoolean(LIGHT, false)
+    }
 
     /** Some files have pictures instead of words. Those can't be moved. */
     private val pictureSubtitles = SubtitleView(tv)
@@ -326,7 +390,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
     override val view = FrameLayout(tv).apply {
         setBackgroundColor(Color.BLACK)
         clipChildren = false
-        addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
         addView(over, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(pictureSubtitles, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(subtitles, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -376,6 +440,35 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
     /** From the folders around the movie. */
     private var subtitleFile: SubtitleFile? = null
 
+    /** The viewer has just found them. They show at once, from where the movie is. */
+    private fun useOnline(file: File, name: String) {
+        val uri = movie.uri ?: return
+        val copy = try {
+            copySubtitles(tv, Uri.fromFile(file), name)
+        } catch (_: IOException) {
+            null // no room
+        } ?: return tv.say(tv.getString(R.string.online_trouble))
+        subtitleFile = copy
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        wantsOurs = true
+        player.setMediaItem(item(uri), player.currentPosition)
+        player.prepare()
+        tv.say(tv.getString(R.string.online_here))
+    }
+
+    /** Until the new subtitles are among the movie's own, and can be chosen. */
+    private var wantsOurs = false
+
+    private fun chooseOurs(tracks: Tracks) {
+        if (!wantsOurs) return
+        val ours = tracks.groups.find { it.type == C.TRACK_TYPE_TEXT && it.getTrackFormat(0).id.orEmpty().endsWith(OUR_SUBTITLES) } ?: return
+        wantsOurs = false
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(ours.mediaTrackGroup, 0)).build()
+        if (languages.visibility == View.VISIBLE) languages.post { languages.open() } // now it can show them
+    }
+
     private fun item(uri: Uri) =
         MediaItem.Builder().setUri(uri).setSubtitleConfigurations(listOfNotNull(subtitleFile?.forPlayer())).build()
     private var stuckSince = 0L
@@ -397,7 +490,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
                 Motion.fade(note, false)
                 if (found.isEmpty()) return@post giveUp()
                 gaps = found
-                if (Log.isLoggable("KetChiTV", Log.DEBUG)) for (gap in found) Log.d("KetChiTV", "gap ${gap.from} to ${gap.to}, bytes from ${gap.at}")
+                if (Log.isLoggable(TAG, Log.DEBUG)) for (gap in found) Log.d(TAG, "gap ${gap.from} to ${gap.to}, bytes from ${gap.at}")
                 player.setMediaItem(item(uri), position)
                 player.prepare()
             }
@@ -525,6 +618,12 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
                 val info = readMovieInfo(tv, uri, movie.file)
                 main.post { if (!gone) live.movie = info }
                 val part = tv.movies.partHere(movie)
+                val black = blackBars(tv, uri)
+                main.post {
+                    if (gone || black == null) return@post
+                    bars = black
+                    fitPicture()
+                }
                 if (part < WHOLE) main.post { if (!gone) tv.say(tv.getString(R.string.player_part, (part * 100).toInt())) }
             }
         }
@@ -554,7 +653,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
     fun describe(json: JSONObject) {
         json.put("movie", movie.title).put("duration", player.duration.coerceAtLeast(0)).put("position", position())
             .put("playing", player.playWhenReady && player.playbackState != Player.STATE_ENDED).put("loading", isLoading())
-            .put("hopsBack", waits)
+            .put("hopsBack", waits).put("together", together)
     }
 
     /** The visit to the room that all of this belongs to. After Home and back it's another one, which knows nothing yet. */
@@ -591,11 +690,11 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         if (tick.status != Status.TOGETHER || !told) {
             if (together) {
                 showPartner(R.string.partner_alone, here = false)
-                if (!live.isSecondScreen) tv.say(tv.getString(R.string.partner_gone))
+                if (!live.followsPhone) tv.say(tv.getString(R.string.partner_gone))
             }
             // Watching alone is fine. Only a movie that doesn't fit is worth a word.
             if (!together && tick.status == Status.DIFFERENT_LENGTHS) showPartner(R.string.partner_different, here = false)
-            if (!together && tick.status == Status.PARTNER_OPENING && !live.isSecondScreen) showPartner(R.string.partner_opening, here = false)
+            if (!together && tick.status == Status.PARTNER_OPENING && !live.followsPhone) showPartner(R.string.partner_opening, here = false)
             together = false
             if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f) // nobody to catch up with
             return
@@ -612,7 +711,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             // The place of the one we follow takes a moment to arrive. Until then the room only knows an old one.
             settledAt = if (follows) SystemClock.elapsedRealtime() + SETTLE_MS else 0
             follows = false // whoever comes later finds us here
-            if (!live.isSecondScreen) {
+            if (!live.followsPhone) {
                 showPartner(R.string.partner_joined, here = true)
                 tv.say(tv.getString(R.string.partner_joined))
             }
@@ -783,7 +882,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             play(false)
             return tv.say(tv.getString(R.string.gap_end), 8_000)
         }
-        endWords.text = tv.getString(if (if (live.isSecondScreen) partnerIsHere else together) R.string.end_together else R.string.end_alone, movie.title)
+        endWords.text = tv.getString(if (if (live.followsPhone) partnerIsHere else together) R.string.end_together else R.string.end_alone, movie.title)
         show(Over.END)
         tv.celebrate()
     }
@@ -884,6 +983,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         Motion.fade(over, what != Over.NOTHING && what != Over.END)
         // Beside the list: the subtitles, so the choice can be seen at once. What has no room there steps aside.
         val listed = what == Over.LANGUAGES
+        subtitles.isLifted = what != Over.NOTHING && what != Over.END && !listed
         for (view in listOf(ends, timeRow)) view.visibility = if (listed) View.INVISIBLE else View.VISIBLE
         for (view in listOf(subtitles, pictureSubtitles)) {
             val place = view.layoutParams as FrameLayout.LayoutParams
@@ -984,10 +1084,18 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
 
     // Last, as it already shows the buttons and needs everything above.
     init {
-        useSize(looks.getInt(SIZE, 0).coerceIn(PICTURE_SIZES.indices))
+        view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) view.post(::fitPicture)
+        }
         picture.subtitleView?.visibility = View.GONE
         tv.languages.applyTo(player)
         player.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.height == 0) return
+                shape = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                fitPicture()
+            }
+
             override fun onCues(cueGroup: CueGroup) {
                 val (pictures, words) = cueGroup.cues.partition { it.bitmap != null }
                 subtitles.show(words)
@@ -1021,6 +1129,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                chooseOurs(tracks)
                 chooseLanguages.visibility = if (languages.hasChoice()) View.VISIBLE else View.INVISIBLE
                 // A movie without sound is fine. Sound that this TV doesn't know isn't.
                 val silent = tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
@@ -1030,18 +1139,17 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             }
         })
         // For testing: adb shell setprop log.tag.KetChiTV DEBUG
-        if (Log.isLoggable("KetChiTV", Log.DEBUG)) player.addAnalyticsListener(EventLogger("KetChiTV"))
+        if (Log.isLoggable(TAG, Log.DEBUG)) player.addAnalyticsListener(EventLogger(TAG))
         show(Over.BUTTONS)
     }
 
     private companion object {
-        /** The same three as in the phone app. */
-        val PICTURE_SIZES = listOf(
-            AspectRatioFrameLayout.RESIZE_MODE_FIT to R.string.picture_fit,
-            AspectRatioFrameLayout.RESIZE_MODE_ZOOM to R.string.picture_fill,
-            AspectRatioFrameLayout.RESIZE_MODE_FILL to R.string.picture_stretch,
-        )
-        const val SIZE = "size"
+        const val TAG = "KetChiTV"
+
+        /** By name, so a new size in the list never changes what somebody chose. */
+        const val SIZE = "picture"
+        const val LIGHT = "wordsLight"
+        const val SIZE_UNTIL_0_1_9 = "pictureSize"
         const val PLAY_DP = 88 // as on the phone
         const val STEP_MS = 10_000L
         const val LONG_MS = 40 * 60_000L

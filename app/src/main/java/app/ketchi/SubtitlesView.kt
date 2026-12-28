@@ -46,17 +46,25 @@ private class Lettering(private val look: SubtitleLook) {
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = look.font }
     private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.box }
 
-    /** Returns how tall it is. */
-    fun draw(canvas: Canvas, words: CharSequence, size: Float, width: Int, bottom: Float): Int {
+    /** Puts the words into lines. Their size stays with them only until the next call. */
+    private fun lay(words: CharSequence, size: Float, width: Int): StaticLayout? {
         paint.textSize = size
         val room = (width * 0.8f).toInt()
-        if (room <= 0) return 0
-        val lines = StaticLayout.Builder.obtain(words, 0, words.length, paint, room)
+        if (room <= 0) return null
+        return StaticLayout.Builder.obtain(words, 0, words.length, paint, room)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
             .setLineSpacing(0f, 1.08f)
-                .setUseLineSpacingFromFallbacks(true)
+            .setUseLineSpacingFromFallbacks(true)
             .build()
+    }
+
+    fun height(words: CharSequence, size: Float, width: Int) = lay(words, size, width)?.height ?: 0
+
+    /** Returns how tall it is. Only the first [lit] letters shine, the rest waits to be spoken. */
+    fun draw(canvas: Canvas, words: CharSequence, size: Float, width: Int, bottom: Float, lit: Float = Float.MAX_VALUE): Int {
+        val lines = lay(words, size, width) ?: return 0
+        val room = lines.width
         canvas.save()
         canvas.translate((width - room) / 2f, bottom - lines.height)
         if (look.box != Color.TRANSPARENT) {
@@ -76,7 +84,14 @@ private class Lettering(private val look: SubtitleLook) {
             paint.clearShadowLayer()
         }
         paint.color = look.text
-        lines.draw(canvas)
+        if (lit < words.length) {
+            paint.alpha = SpokenWords.WAITING
+            lines.draw(canvas)
+            paint.alpha = 255
+            SpokenWords.light(canvas, lines, lit)
+        } else {
+            lines.draw(canvas)
+        }
         canvas.restore()
         return lines.height
     }
@@ -97,6 +112,27 @@ class SubtitlesView(context: Context, attrs: AttributeSet) : View(context, attrs
             invalidate()
         }
 
+    /** Whether words light up, see [SpokenWords]. */
+    var lightsUp = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Where the movie is. */
+    var clock = { 0L }
+    private var began = 0L
+
+    private fun lit() = if (lightsUp) SpokenWords.after(clock() - began) else Float.MAX_VALUE
+
+    /** For a player that doesn't hand over its subtitles. */
+    fun say(plain: String) {
+        if (plain == words.toString()) return
+        words = plain
+        began = clock()
+        invalidate()
+    }
+
     fun dress(look: SubtitleLook, size: SubtitleSize) {
         lettering = Lettering(look)
         this.size = size
@@ -106,9 +142,11 @@ class SubtitlesView(context: Context, attrs: AttributeSet) : View(context, attrs
     /** Shows the ordinary ones. Returns the others: pictures, and words with a place of their own. */
     fun show(cues: List<Cue>): List<Cue> {
         val (ordinary, special) = cues.partition { it.text != null && it.isAtBottom() }
+        val before = words.toString()
         words = plain(android.text.TextUtils.concat(
             *ordinary.flatMapIndexed { i, cue -> if (i == 0) listOf(cue.text) else listOf("\n", cue.text) }.toTypedArray(),
         ) ?: "")
+        if (words.toString() != before) began = clock()
         invalidate()
         return special
     }
@@ -128,15 +166,40 @@ class SubtitlesView(context: Context, attrs: AttributeSet) : View(context, attrs
         else -> line >= 0.85f && (position == Cue.DIMEN_UNSET || position in 0.45f..0.55f)
     }
 
+    /** How much of the screen's bottom is black below the picture, in pixels. If the words fit, they go there instead of over it. */
+    var bar = 0f
+        set(value) {
+            if (value == field) return
+            field = value
+            invalidate()
+        }
+
     override fun onDraw(canvas: Canvas) {
-        var bottom = height * 0.93f
-        val tall = height * size.height
+        val chosen = height * size.height
+        // Two lines may be a little too tall for the bar. Rather a bit smaller than over the picture.
+        val fits = FITTING.map { it * chosen }.find { tallOf(it) + it * 0.5f <= bar }
+        val tall = fits ?: chosen
+        var bottom = if (fits != null) height - (bar - tallOf(tall)) / 2 else height * (1 - EDGE)
         // The second language is smaller and below, so the eye finds the first one where it always is.
         if (second.isNotBlank()) bottom -= lettering.draw(canvas, second, tall * 0.8f, width, bottom) + tall * 0.55f
-        if (words.isNotBlank()) lettering.draw(canvas, words, tall, width, bottom)
+        if (words.isBlank()) return
+        val lit = lit()
+        lettering.draw(canvas, words, tall, width, bottom, lit)
+        if (lit < words.length) postInvalidateDelayed(30)
+    }
+
+    /** Both languages together, if a line is this [tall]. */
+    private fun tallOf(tall: Float): Float {
+        val below = if (second.isBlank()) 0f else lettering.height(second, tall * 0.8f, width) + tall * 0.55f
+        return below + if (words.isBlank()) 0 else lettering.height(words, tall, width)
     }
 
     companion object {
+        private val FITTING = listOf(1f, 0.87f, 0.75f)
+
+        /** From the lowest line to the edge, as a share of the screen's height. Some screens cut off the last bit. */
+        private const val EDGE = 0.05f
+
         /** A small example of a look. */
         fun example(context: Context, look: SubtitleLook, size: SubtitleSize): Bitmap {
             val picture = Bitmap.createBitmap(448, 256, Bitmap.Config.ARGB_8888)

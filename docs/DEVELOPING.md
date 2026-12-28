@@ -15,7 +15,8 @@ Open this folder in Android Studio and press Run, or run `./gradlew assembleDebu
 
 This runs the tests, raises the version number, signs the app and puts `KetChi-0.2.0.apk` and its checksum,
 `KetChi-0.2.0.apk.sha256`, in the folder above this one. `../KetChi-github` gets the files to
-attach to a GitHub release: `KetChi.apk`, and `KetChi-32bit.apk` for phones with 32-bit Android. Send the APK and open it on the phone: it installs over the old
+attach to a GitHub release: `KetChi.apk` for phones and `KetChi-TV.apk` for TVs. Finding subtitles online needs a free key from
+OpenSubtitles.com in `../KetChi-key/opensubtitles.txt`; without it, KetChi leaves that button out. Send the APK and open it on the phone: it installs over the old
 version and keeps the pairing and messages.
 
 - **The key:** phones only accept an update signed with the same key. It is in `../KetChi-key`, or wherever `KETCHI_KEY`

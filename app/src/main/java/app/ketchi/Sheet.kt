@@ -34,6 +34,7 @@ class Sheet(activity: Activity, title: String, text: String? = null) :
 
     fun show() {
         dialog.setContentView(root)
+        Hearts.watch(root)
         val window = dialog.window ?: return
         val screen = activity.resources.displayMetrics
         window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)

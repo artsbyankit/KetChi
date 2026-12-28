@@ -3,11 +3,13 @@
 mod call;
 mod chapters;
 mod mend;
+mod talk;
 
 use serde::{Deserialize, Serialize};
 
 pub use call::{Quality, QualityChooser, QUALITIES};
 pub use chapters::{chapters, Chapter};
+pub use talk::Talk;
 pub use mend::{gaps, Gap};
 
 /// How long the relay holds a poll open when nothing changes. Short enough to notice a phone that

@@ -110,7 +110,7 @@ class MoviesScreen(tv: MainActivity) : Screen(tv) {
         here.isSelected = !partner
         theirs.isSelected = partner
         // As a second screen, this TV has the phone in between, which can't pass on the partner's movie yet.
-        val theirs = if (tv.live.isPaired && !tv.live.isSecondScreen && !tv.live.partnerIsWeb) listOf(Movie.theirs(tv, tv.live.theirs?.name)) else emptyList()
+        val theirs = if (tv.live.isPaired && !tv.live.followsPhone && !tv.live.partnerIsWeb) listOf(Movie.theirs(tv, tv.live.theirs?.name)) else emptyList()
         val movies = if (partner) theirs else found.orEmpty()
         cards.show(movies)
         grid.visibility = if (movies.isEmpty()) View.GONE else View.VISIBLE
@@ -120,7 +120,7 @@ class MoviesScreen(tv: MainActivity) : Screen(tv) {
         empty.removeCallbacks(sayLooking)
         empty.visibility = if (movies.isEmpty() && !looking) View.VISIBLE else View.GONE
         if (looking) empty.postDelayed(sayLooking, 700)
-        note.setText(if (partner && tv.live.isSecondScreen) R.string.movies_theirs_second else if (partner && tv.live.partnerIsWeb) R.string.movies_theirs_web else if (partner) R.string.movies_theirs_none else if (!may) R.string.movies_ask else if (found == null) R.string.movies_looking else R.string.movies_none)
+        note.setText(if (partner && tv.live.followsPhone) R.string.movies_theirs_second else if (partner && tv.live.partnerIsWeb) R.string.movies_theirs_web else if (partner) R.string.movies_theirs_none else if (!may) R.string.movies_ask else if (found == null) R.string.movies_looking else R.string.movies_none)
         action.setText(if (may) R.string.movies_again else R.string.movies_allow)
         action.visibility = if (partner || may && found == null) View.GONE else View.VISIBLE
     }

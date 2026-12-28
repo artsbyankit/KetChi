@@ -15,6 +15,11 @@ class TvState(
     val volume: Int, val loudest: Int, val info: MovieInfo?,
     /** They went on where they had stopped another time. */
     val hopsBack: Boolean = false,
+    /** It is connected with the partner itself, so this phone is only its remote. */
+    val direct: Boolean = false,
+    /** What the partner has to know to let it in, once it was asked for that. */
+    val directId: String? = null,
+    val together: Boolean = false,
 )
 
 class TvMovie(val index: Int, val title: String, val duration: Long)
@@ -25,7 +30,8 @@ class TvMovie(val index: Int, val title: String, val duration: Long)
  * the phone. There is one for as long as the app runs. Main thread only.
  */
 class OwnTv private constructor(private val context: Context) {
-    val link = PhoneLink.ofTv(context)
+    /** Only once it is needed. Most phones have no TV, and then nothing has to run for one. */
+    val link by lazy { PhoneLink.ofTv(context) }
     private val main = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("ketchi", Context.MODE_PRIVATE)
     private val clientId get() = prefs.getString("clientId", null)
@@ -55,7 +61,7 @@ class OwnTv private constructor(private val context: Context) {
 
     /** What the TV knows about that. Null when it has begun another movie or visit. */
     private var toldTogether: Boolean? = null
-    val isTogether get() = together
+    val isTogether get() = if (state?.direct == true) state?.together == true else together
 
     /** The TV has a movie open, and this phone has to stay between it and the partner. */
     val hasMovie get() = opened > 0 && !isGone
@@ -99,6 +105,7 @@ class OwnTv private constructor(private val context: Context) {
     }
 
     fun forget() {
+        Introduction.takeBack(context)
         tell("off")
         main.postDelayed({
             leavePartner()
@@ -186,7 +193,11 @@ class OwnTv private constructor(private val context: Context) {
                     loudest = message.optInt("loudest", 1),
                     info = message.optJSONObject("info")?.let(MovieInfo::fromJson),
                     hopsBack = message.optBoolean("hopsBack"),
+                    direct = message.optBoolean("direct"),
+                    directId = message.optString("directId").ifEmpty { null },
+                    together = message.optBoolean("together"),
                 )
+                introduce()
                 onChange()
             }
             "movies" -> {
@@ -217,6 +228,38 @@ class OwnTv private constructor(private val context: Context) {
     fun open(movie: TvMovie) = command("open") { put("index", movie.index) }
     fun closeMovie() = command("close")
 
+    // ---- Introducing the TV to the partner ----
+
+    private var introducing = false
+    private var introducedAt = 0L
+
+    /** The partner will be asked as soon as the TV has said who it is. */
+    fun letItFindPartner() {
+        introducing = true
+        introduce()
+    }
+
+    /** The TV follows what is agreed, also if it was off when that changed. */
+    private fun introduce() {
+        val state = state ?: return
+        val now = SystemClock.elapsedRealtime()
+        val answer = Introduction.answer(context)
+        val id = state.directId
+        when {
+            introducing && id != null -> {
+                introducing = false
+                Introduction.ask(context, id)
+                onChange()
+            }
+            now - introducedAt < TELL_AGAIN_MS -> return
+            introducing -> command("introduce")
+            answer != null && !state.direct -> command("trust") { put("id", answer.getString("id")).put("room", answer.getString("room")) }
+            answer == null && state.direct -> command("distrust")
+            else -> return
+        }
+        introducedAt = now
+    }
+
     private fun command(what: String, fill: JSONObject.() -> Unit = {}) {
         tv?.sendSignal(JSONObject().put("type", "remote").put("do", what).apply(fill).toString())
     }
@@ -229,6 +272,17 @@ class OwnTv private constructor(private val context: Context) {
     }
 
     // ---- Between the TV and the partner ----
+
+    /** Where the TV is right now, not only when it last said so. While it loads, it stands still. */
+    val placeNow: Long
+        get() {
+            val state = state ?: return 0
+            if (state.direct && state.playing && !state.loading) {
+                return (state.position + SystemClock.elapsedRealtime() - heardAt).coerceIn(0, state.duration)
+            }
+            return if (opened == 0L || state.loading) state.position else where().coerceIn(0, state.duration)
+        }
+    val isPlaying get() = if (opened == 0L) state?.playing == true else playing
 
     private fun where() = place + if (playing) SystemClock.elapsedRealtime() - placeAt else 0
 
@@ -263,7 +317,7 @@ class OwnTv private constructor(private val context: Context) {
 
     private fun followMovie(tv: Party, tick: Tick) {
         val now = state ?: return
-        if (now.movie == null || now.duration <= 0) {
+        if (now.movie == null || now.duration <= 0 || now.direct) {
             if (opened > 0) leavePartner()
             opened = 0
             return

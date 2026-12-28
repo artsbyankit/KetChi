@@ -70,6 +70,12 @@ class PhoneLink private constructor(context: Context, folder: File) {
     /** Android may have put KetChi to sleep while another app was in front. Reach out again at once. */
     fun wake() = act(NETWORK_CHANGED)
 
+    /** What the other devices know this one by. */
+    fun id(): String = (if (handle == 0L) null else Native.linkId(handle)).orEmpty()
+
+    /** Connects without a code, see [Introduction]. Exactly one of the two [hosts]. */
+    fun trust(id: String, room: String, hosts: Boolean) = handle != 0L && Native.linkTrust(handle, id, room, hosts)
+
     private fun act(what: Int, code: String = "") {
         if (handle != 0L) Native.linkDo(handle, what, code)
     }
@@ -99,7 +105,26 @@ class PhoneLink private constructor(context: Context, folder: File) {
             tv ?: PhoneLink(context.applicationContext, File(context.filesDir, "tv").apply(File::mkdirs)).also { tv = it }
         }
 
+        @Volatile
+        private var direct: PhoneLink? = null
+
+        /** Between somebody's own TV and their partner's phone, see [Introduction]. Both of them call it this. */
+        fun ofDirect(context: Context): PhoneLink = direct ?: synchronized(this) {
+            direct ?: PhoneLink(context.applicationContext, File(context.filesDir, "direct").apply(File::mkdirs)).also { direct = it }
+        }
+
+        fun knowsDirect(context: Context) = File(context.filesDir, "direct/link.json").exists()
+
         /** Whether there ever was a TV. Without one, nothing has to run for it. */
-        fun knowsTv(context: Context) = File(context.filesDir, "tv/link.json").exists()
+        fun knowsTv(context: Context) = tv != null || isPaired(File(context.filesDir, "tv/link.json"))
+
+        /** Up to 0.1.9 every phone got such a file, also without a TV. */
+        private fun isPaired(file: File) = try {
+            !JSONObject(file.readText()).isNull("partner")
+        } catch (_: java.io.IOException) {
+            false
+        } catch (_: org.json.JSONException) {
+            false
+        }
     }
 }

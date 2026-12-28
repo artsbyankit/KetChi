@@ -103,6 +103,7 @@ enum Command {
     Invite { new_code: bool },
     Join(String),
     Answer(bool),
+    Trust(Partner),
     Cancel,
     Forget,
     NetworkChanged,
@@ -223,6 +224,30 @@ impl Link {
     /// The room the two of them share, once they are paired.
     pub fn room(&self) -> Option<String> {
         self.shared.partner().map(|partner| partner.room)
+    }
+
+    /// What others know this device by. No secret: it lets nobody in, it only says whom to let in.
+    pub fn id(&self) -> String {
+        let key = lock(&self.shared.saved).key;
+        SecretKey::from_bytes(&key).public().to_string()
+    }
+
+    /// Connects with a device that somebody we already trust has introduced, without a code. Both devices have
+    /// to be told, over connections that are encrypted already, and exactly one of them `hosts`. Whether the
+    /// person agrees is for the app to ask first.
+    pub fn trust(&self, id: &str, room: &str, hosts: bool) -> bool {
+        let Ok(id) = id.parse::<EndpointId>() else {
+            return false;
+        };
+        if !pair::is_code(room) || id.to_string() == self.id() {
+            return false;
+        }
+        self.send(Command::Trust(Partner {
+            id,
+            room: room.to_owned(),
+            hosts,
+        }));
+        true
     }
 
     pub fn state(&self) -> State {
@@ -369,6 +394,15 @@ async fn run(
                     let _ = answers.send(yes);
                 }
             }
+            Command::Trust(partner) => {
+                if let Some(task) = pairing.take() {
+                    task.abort();
+                }
+                answers = None;
+                if shared.partner().as_ref() != Some(&partner) {
+                    finish(&shared, Ok(partner), &changed);
+                }
+            }
             Command::Forget => {
                 let _ = shared.keep(None);
                 shared.connection.send_replace(None);
@@ -430,13 +464,21 @@ async fn accept(
                 knocked.notify_waiters();
                 return;
             }
-            let expected = partner;
-            if expected.map(|partner| partner.id) != Some(link.remote_id()) {
+            let Some(partner) = partner else {
                 link.close(1u32.into(), b"not paired");
                 return;
-            }
+            };
             shared.connection.send_replace(Some(link.clone()));
-            while let Ok((to, from)) = link.accept_bi().await {
+            loop {
+                let request = tokio::select! {
+                    request = link.accept_bi() => request,
+                    // Forgotten means out, also for whoever is connected right now.
+                    _ = gone(&shared, &partner) => {
+                        link.close(1u32.into(), b"not paired");
+                        return;
+                    }
+                };
+                let Ok((to, from)) = request else { return };
                 tokio::spawn(async move {
                     if let Ok(inside) = TcpStream::connect(("127.0.0.1", relay)).await {
                         join(inside, tokio::io::join(from, to)).await;

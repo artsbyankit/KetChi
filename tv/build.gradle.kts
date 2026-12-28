@@ -26,6 +26,11 @@ android {
         targetSdk = 35
         versionCode = version.getProperty("code").toInt()
         versionName = version.getProperty("name")
+        // Finding subtitles online needs a key from OpenSubtitles.com. It stays out of GitHub, too.
+        val subtitlesKey = keyFolder.resolve("opensubtitles.txt").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        val subtitlesAt = project.findProperty("subtitlesAt") as String? ?: "https://api.opensubtitles.com/api/v1"
+        buildConfigField("String", "SUBTITLES_KEY", "\"${if (project.hasProperty("subtitlesAt")) "test" else subtitlesKey}\"")
+        buildConfigField("String", "SUBTITLES_AT", "\"$subtitlesAt\"")
         // For the connection from ../rust, once the TV uses it. Many TVs run 32-bit Android.
         // With -Ptv32 only those, which is half the size.
         ndk { abiFilters += if (project.hasProperty("tv32")) listOf("armeabi-v7a") else listOf("arm64-v8a", "armeabi-v7a") }
@@ -45,6 +50,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
+        }
+        // A separate app, as on the phone: for trying a version beside the KetChi that is in use.
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
         }
     }
     buildFeatures { buildConfig = true }
@@ -68,7 +78,7 @@ val fromPhoneApp by tasks.registering(Sync::class) {
             listOf(
                 "QrCode", "LoaderView",
                 // The connection, exactly as between two phones.
-                "Native", "Party", "PhoneLink", "PartnerMovie", "KeptMovie", "Pieces", "Mended", "WholeFile", "SkyColour", "MovieServer", "Planning", "Post", "Chat", "NextList", "VoiceShape", "Unfinished", "NearbySubtitles", "SubtitleFile",
+                "Native", "Party", "PhoneLink", "PartnerMovie", "KeptMovie", "Pieces", "Mended", "WholeFile", "SkyColour", "MovieServer", "Planning", "Post", "Chat", "NextList", "VoiceShape", "Unfinished", "NearbySubtitles", "SubtitleFile", "Titles", "BlackBars", "Introduction", "SecretNotes", "Hearts", "OnlineSubtitles", "SpokenWords",
             ).map { "app/ketchi/$it.kt" },
         )
     }

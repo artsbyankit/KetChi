@@ -1,5 +1,27 @@
 # What changed
 
+## 0.2.1
+
+- Find subtitles online, on the phone and on the TV: 5 a day for free, without an account. The ones made for your file come first
+- Words can light up as they're spoken, like the words of a song. Switch it on in the list of subtitles
+- Your TV can find your bunny by itself: your bunny says yes once, and then your phone may be off while you two watch
+- Hide a secret note in the movie, written or spoken. It pops up when your bunny gets to that scene
+- Hold hands: you both rest a finger on the movie. When they meet, a heart beats, and both phones beat with it
+- During a call, the movie gets quieter while one of you speaks
+- Two lines of subtitles fit into the black bar on the TV
+- Older movies such as .avi are in the list on the phone, too
+- Unusual movies show all lines of their subtitles, also with Fill and Crop
+- KetChi keeps your picture size, whatever sizes come later
+- Forgetting a connection ends it at once, also if the other device is connected right now
+- Phones without a TV no longer keep a connection ready for one
+- Light sky blue hearts everywhere
+- KetChi for phones now needs 64-bit Android, which nearly all phones have. The TV version still runs on both
+- "Forget this TV" moved to the top left, away from the remote's buttons, and has to be held for 5 seconds. Forgetting your bunny, too
+- Codes go into eight small boxes, as on the TV. Pasting a code or the whole message still works
+- Subtitles sit lower. If there is a black bar below the picture and they fit, they go there and leave the picture alone
+- The remote on your phone shows the same second as the TV, also right after a jump or a pause
+- A fourth picture size, Crop: the picture takes the whole height, and black bars that are part of the film are cut off, too
+
 ## 0.1.8
 
 - On the TV: picture size at the far left with the subtitles beside it, and only messages on the right

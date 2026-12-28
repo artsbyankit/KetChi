@@ -40,7 +40,7 @@ class DateWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widgetBig, if (counts) View.GONE else View.VISIBLE)
             when {
                 date == 0L || left < -3 * DateUtils.HOUR_IN_MILLIS -> {
-                    views.setTextViewText(R.id.widgetBig, "💙")
+                    views.setTextViewText(R.id.widgetBig, Hearts.plain("🩵"))
                     views.setTextViewText(R.id.widgetSmall, context.getString(R.string.widget_none))
                 }
                 left < 0 -> {

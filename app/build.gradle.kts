@@ -22,6 +22,11 @@ android {
         targetSdk = 35
         versionCode = version.getProperty("code").toInt()
         versionName = version.getProperty("name")
+        // Finding subtitles online needs a key from OpenSubtitles.com. It stays out of GitHub, too.
+        val subtitlesKey = keyFolder.resolve("opensubtitles.txt").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        val subtitlesAt = project.findProperty("subtitlesAt") as String? ?: "https://api.opensubtitles.com/api/v1"
+        buildConfigField("String", "SUBTITLES_KEY", "\"${if (project.hasProperty("subtitlesAt")) "test" else subtitlesKey}\"")
+        buildConfigField("String", "SUBTITLES_AT", "\"$subtitlesAt\"")
     }
     val ketchi = signingConfigs.create("ketchi") {
         storeFile = keyFolder.resolve("ketchi.p12")
@@ -53,13 +58,12 @@ android {
         buildConfig = true
         viewBinding = true
     }
-    // One app file per kind of phone, or each phone would need room for both. Some cheaper phones run 32-bit Android
-    // on a 64-bit chip. Add x86_64 here and below for emulators.
+    // Only for phones with 64-bit Android, which nearly all are. Add x86_64 here for emulators.
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            include("arm64-v8a")
         }
     }
     packaging {

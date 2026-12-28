@@ -16,7 +16,6 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import java.io.File
 import java.io.IOException
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -46,6 +45,7 @@ class VlcPlayer(
     private var error: PlaybackException? = null
     private var playWhenReady = false
     private var speed = 1f
+    private var loudness = 100
     private var duration = C.TIME_UNSET
 
     /** VLC reports the time only a few times a second, so remember when it did. */
@@ -102,7 +102,7 @@ class VlcPlayer(
                 MediaPlayer.Event.EndReached -> {
                     warmingUp = false
                     redrawing = 0
-                    vlcPlayer.volume = 100
+                    vlcPlayer.volume = loudness
                     state = Player.STATE_ENDED
                     position = duration
                 }
@@ -127,6 +127,7 @@ class VlcPlayer(
             .setPlaybackState(state)
             .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackParameters(PlaybackParameters(speed))
+            .setVolume(loudness / 100f)
             .setPlayerError(error)
             .setNewlyRenderedFirstFrame(firstFrame)
             .setVideoSize(shape)
@@ -182,6 +183,8 @@ class VlcPlayer(
     private fun start(movie: IMedia) {
         movie.setHWDecoderEnabled(true, false)
         movie.addOption(":start-time=${position / 1000.0}")
+        // The screen shows those itself. What is inside the movie would come on top.
+        if (!item?.localConfiguration?.subtitleConfigurations.isNullOrEmpty()) movie.addOption(":no-spu")
         vlcPlayer.media = movie
         media?.release()
         media = movie
@@ -190,7 +193,6 @@ class VlcPlayer(
         vlcPlayer.volume = 0
         vlcPlayer.play()
         vlcPlayer.rate = speed
-        item?.localConfiguration?.subtitleConfigurations?.forEach { addSubtitles(it) }
     }
 
     private fun finishWarmUp() {
@@ -198,7 +200,7 @@ class VlcPlayer(
         if (duration > 0) state = Player.STATE_READY
         if (playWhenReady) {
             vlcPlayer.setTime(position, false)
-            vlcPlayer.volume = 100
+            vlcPlayer.volume = loudness
         } else {
             redraw()
         }
@@ -217,24 +219,7 @@ class VlcPlayer(
         redrawing = 0
         if (duration > 0) state = Player.STATE_READY
         if (!playWhenReady) vlcPlayer.pause()
-        vlcPlayer.volume = 100
-    }
-
-    /** VLC wants an ordinary file. */
-    private fun addSubtitles(subtitles: MediaItem.SubtitleConfiguration) {
-        val extension = when (subtitles.mimeType) {
-            androidx.media3.common.MimeTypes.TEXT_VTT -> "vtt"
-            androidx.media3.common.MimeTypes.TEXT_SSA -> "ass"
-            else -> "srt"
-        }
-        val copy = File(context.cacheDir, "vlc.$extension")
-        try {
-            context.contentResolver.openInputStream(subtitles.uri)?.use { from -> copy.outputStream().use(from::copyTo) }
-            vlcPlayer.addSlave(IMedia.Slave.Type.Subtitle, Uri.fromFile(copy), true)
-        } catch (_: IOException) {
-            // The movie simply goes on without them.
-        } catch (_: SecurityException) {
-        }
+        vlcPlayer.volume = loudness
     }
 
     private fun fail(cause: Throwable?) {
@@ -248,7 +233,7 @@ class VlcPlayer(
         if (!warmingUp && (state == Player.STATE_READY || state == Player.STATE_BUFFERING)) {
             if (playWhenReady) {
                 redrawing = 0
-                vlcPlayer.volume = 100
+                vlcPlayer.volume = loudness
                 vlcPlayer.play()
             } else if (state == Player.STATE_BUFFERING) {
                 redraw() // paused, VLC would never say that it can go on
@@ -283,6 +268,12 @@ class VlcPlayer(
         position = currentPosition
         speed = playbackParameters.speed
         vlcPlayer.rate = speed
+        return done()
+    }
+
+    override fun handleSetVolume(volume: Float): ListenableFuture<*> {
+        loudness = (volume * 100).roundToInt()
+        if (!warmingUp && redrawing == 0) vlcPlayer.volume = loudness
         return done()
     }
 
@@ -370,7 +361,7 @@ class VlcPlayer(
             Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
             Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SET_SPEED_AND_PITCH,
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_TIMELINE, Player.COMMAND_SET_MEDIA_ITEM,
-            Player.COMMAND_SET_VIDEO_SURFACE,
+            Player.COMMAND_SET_VIDEO_SURFACE, Player.COMMAND_GET_VOLUME, Player.COMMAND_SET_VOLUME,
         ).build()
     }
 }

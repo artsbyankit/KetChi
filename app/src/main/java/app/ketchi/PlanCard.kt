@@ -71,7 +71,8 @@ class PlanCard(
     }
 
     /** Call this about once a second while the first screen is showing. */
-    suspend fun refresh(relay: String?, code: String, clientId: String, movie: MovieInfo?, watching: Boolean) {
+    suspend fun refresh(relay: String?, code: String, clientId: String, movie: MovieInfo?, watching: Boolean, isTv: Boolean = false) {
+        this.isTv = isTv
         val about = listOf(relay, code, movie, newDate, watching)
         val now = System.currentTimeMillis()
         if (about == sent && now - sentAt < CHECK_EVERY_MS) return
@@ -90,12 +91,15 @@ class PlanCard(
         show(result)
     }
 
+    /** The partner waits on their own TV. It knows no movie dates; those are kept with their phone. */
+    private var isTv = false
+
     private fun show(result: PlanResult?) {
         plan = (result as? PlanResult.Known)?.plan ?: plan.takeIf { result is PlanResult.Offline }
         val plan = plan
-        if (result is PlanResult.Known) DateWidget.keep(activity, date)
+        if (result is PlanResult.Known && !isTv) DateWidget.keep(activity, date)
         val date = date?.let { describe(it, plan?.partnerZone) + "\n" + countdown(it) }
-        ui.date.visibility = if (plan == null) View.GONE else View.VISIBLE
+        ui.date.visibility = if (plan == null || isTv) View.GONE else View.VISIBLE
         ui.date.showRow(activity.getString(R.string.row_date), date ?: activity.getString(R.string.row_date_none))
         showPartner(plan.takeIf { result is PlanResult.Known })
         together = when {
@@ -222,7 +226,7 @@ class PlanCard(
     /** The calendar app does the reminding, so KetChi doesn't need to run in the background. */
     private fun addToCalendar(date: Long) {
         val event = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-            .putExtra(CalendarContract.Events.TITLE, activity.getString(R.string.date_title))
+            .putExtra(CalendarContract.Events.TITLE, Hearts.plain(activity.getString(R.string.date_title)))
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, date)
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, date + 2 * DateUtils.HOUR_IN_MILLIS)
         try {

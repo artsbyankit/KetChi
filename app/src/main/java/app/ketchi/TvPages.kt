@@ -16,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 
 /** Connects our own TV with its code, and is a remote for it afterwards. */
 class TvPages(private val activity: Activity, private val pages: Pages, private val codeIn: (String) -> String?) {
@@ -47,8 +48,17 @@ class TvPages(private val activity: Activity, private val pages: Pages, private 
     }
 
     private fun key(): Any = when (val state = tv.link.state()) {
-        is LinkState.Paired -> "paired"
+        is LinkState.Paired -> standing()
         else -> state
+    }
+
+    /** How far the TV is with connecting to the partner itself. */
+    private enum class Standing { NEW, ASKED, KNOWN }
+
+    private fun standing() = when {
+        Introduction.answer(activity) != null -> Standing.KNOWN
+        Introduction.isAsked(activity) -> Standing.ASKED
+        else -> Standing.NEW
     }
 
     fun join(code: String) {
@@ -73,11 +83,26 @@ class TvPages(private val activity: Activity, private val pages: Pages, private 
                     chooseMovie()
                 }
                 custom(remote)
-                item(text(R.string.tv_forget), text(R.string.tv_forget_text), stay = true) { askToForget() }
+                holdCorner(
+                    R.string.tv_forget, Contents.HOLD_TO_FORGET_MS,
+                    tapped = { Toast.makeText(activity, R.string.tv_forget_hold, Toast.LENGTH_LONG).show() },
+                ) { tv.forget() }
                 this@TvPages.remote = remote
+                if (PhoneLink.of(activity).state() is LinkState.Paired) {
+                    val (title, detail) = when (standing()) {
+                        Standing.KNOWN -> R.string.tv_direct_done to R.string.tv_direct_done_text
+                        Standing.ASKED -> R.string.tv_direct_asked to R.string.tv_direct_asked_text
+                        Standing.NEW -> R.string.tv_direct to R.string.tv_direct_text
+                    }
+                    item(text(title), text(detail), stay = true) {
+                        if (standing() == Standing.KNOWN) return@item
+                        if (!tv.isThere) return@item Toast.makeText(activity, R.string.tv_away_text, Toast.LENGTH_LONG).show()
+                        tv.letItFindPartner()
+                    }
+                }
             }
             else -> Page(pages, text(R.string.tv_connect), text(R.string.tv_connect_text))
-                .field("", R.string.tv_code, InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, R.string.code_yes, stay = true) { typed ->
+                .field("", R.string.tv_code, InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, R.string.code_yes, stay = true, code = true) { typed ->
                     val code = codeIn(typed)
                     if (code != null) tv.link.join(code)
                     code != null
@@ -89,11 +114,6 @@ class TvPages(private val activity: Activity, private val pages: Pages, private 
     }
 
     private fun text(id: Int) = activity.getString(id)
-
-    private fun askToForget() = Sheet(activity, R.string.tv_forget, R.string.tv_forget_sure)
-        .primary(R.string.tv_forget) { tv.forget() }
-        .secondary(R.string.share_no)
-        .show()
 
     private fun chooseMovie(replace: Boolean = false) {
         if (!tv.isThere) return
@@ -272,14 +292,41 @@ class TvPages(private val activity: Activity, private val pages: Pages, private 
                 },
             )
             movie.text = if (tv.isThere) now?.movie ?: resources.getString(R.string.tv_no_movie) else resources.getString(R.string.tv_away_text)
-            play.setImageResource(if (now?.playing == true) R.drawable.pause else R.drawable.play)
             alpha = if (tv.isThere) 1f else 0.5f
             val length = now?.duration ?: 0
             bar.isEnabled = length > 0
-            if (dragging) return
-            bar.progress = if (length > 0) (now!!.position * 1_000 / length).toInt() else 0
-            at.text = if (length > 0) clock(now!!.position) else ""
             rest.text = if (length > 0) clock(length) else ""
+            showPlace()
+        }
+
+        /** The same second as on the TV, also right after somebody jumps, pauses or plays. */
+        private fun showPlace() {
+            val sign = if (tv.isPlaying) R.drawable.pause else R.drawable.play
+            if (sign != playSign) play.setImageResource(sign)
+            playSign = sign
+            if (dragging) return
+            val length = tv.state?.duration ?: 0
+            bar.progress = if (length > 0) (tv.placeNow * 1_000 / length).toInt() else 0
+            val words = if (length > 0) clock(tv.placeNow) else ""
+            if (at.text.toString() != words) at.text = words
+        }
+
+        private var playSign = 0
+        private val follow = object : Runnable {
+            override fun run() {
+                showPlace()
+                postDelayed(this, 200)
+            }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            post(follow)
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(follow)
+            super.onDetachedFromWindow()
         }
 
         private fun clock(time: Long) = DateUtils.formatElapsedTime(time / 1000)

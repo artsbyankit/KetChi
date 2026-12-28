@@ -1,7 +1,9 @@
 package app.ketchi
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -32,6 +34,7 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.util.Base64
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -42,6 +45,8 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -81,6 +86,7 @@ import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.Date
+import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -178,6 +184,7 @@ class MainActivity : ComponentActivity() {
             Letter.SAY -> hear(ChatLine(letter.id, letter.text, ours = false, System.currentTimeMillis()))
             Letter.LOVE -> loved(letter.about, letter.text == "on")
             Letter.NEXT, Letter.NEXT_DONE -> heardOfMovie(letter)
+            SecretNotes.FOUND -> secretFound(letter.about)
             Letter.VOICE -> hear(ChatLine(letter.id, "", ours = false, System.currentTimeMillis(), voice = VoiceShape.of(letter.about)))
             else -> Unit // from a newer KetChi
         }
@@ -277,13 +284,14 @@ class MainActivity : ComponentActivity() {
         darkMode = isDark(resources.configuration)
         ui = ActivityMainBinding.inflate(layoutInflater)
         setContentView(ui.root)
+        Hearts.watch(ui.root)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !darkMode
         onBackPressedDispatcher.addCallback(this, goBack)
 
         smallWindow = SmallWindow(this, ::pressInSmallWindow)
         usePlayer(androidPlayer())
-        gestures = PlayerGestures(this, ui.level, ui.callTile)
+        gestures = PlayerGestures(this, ui.level, ui.callTile, ui.hands) { party != null && partnerIsHere && call != null }
         ui.playerView.setOnTouchListener { view, event ->
             if (!ui.chatPanel.isOpen) return@setOnTouchListener gestures.onTouch(view, event)
             // The first tap on the movie puts the keyboard away, the next one the messages.
@@ -309,7 +317,7 @@ class MainActivity : ComponentActivity() {
         ui.playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
                 // Make room for the timeline.
-                val up = if (visibility == View.VISIBLE) -64 * resources.displayMetrics.density else 0f
+                val up = if (visibility == View.VISIBLE) -72 * resources.displayMetrics.density else 0f
                 ui.subtitles.animate().translationY(up).setDuration(200)
             },
         )
@@ -328,6 +336,7 @@ class MainActivity : ComponentActivity() {
         ui.chatPanel.onReact = ::react
         ui.chatPanel.onLeave = ::closeChat
         ui.chatPanel.onPen = { draw(true) }
+        ui.chatPanel.onSecret = ::hideSecret
         ui.drawingDone.setOnClickListener { draw(false) }
         ui.watchAnother.setOnClickListener {
             leaveParty()
@@ -335,6 +344,13 @@ class MainActivity : ComponentActivity() {
         }
         ui.watchAgain.setOnClickListener { ui.playerView.player?.play() }
         prepareTimeBar()
+        ui.subtitles.clock = { player.currentPosition }
+        ui.subtitles.lightsUp = prefs.getBoolean("subtitles.light", false)
+        ui.hands.picture = { ui.drawing.picture() }
+        ui.hands.onHand = { x, y, on ->
+            if (on) ui.playerView.hideController()
+            call?.hand(x, y, on)
+        }
         ui.drawing.onDraw = { points, ends -> call?.draw(points, ends) }
         ui.drawing.picture = {
             val movie = ui.playerView.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
@@ -419,8 +435,14 @@ class MainActivity : ComponentActivity() {
                     if (++blinks % 5 == 0 && party == null && pages.isEmpty) (ui.logo.drawable as Animatable).start()
                     ownTv.phoneIsWatching = party != null
                     // During the movie too, so a partner on the first screen sees that we're there.
+                    // Their TV and their phone are two places to meet. While we watch, we stay where we are.
+                    if (party == null && blinks % 3 == 0) {
+                        val waits = withContext(Dispatchers.IO) { PartnersTv.waits(this@MainActivity) }
+                        if (party == null) atTheirTv = waits
+                    }
+                    askAboutTheirTv()
                     if (!readingMovie) {
-                        planCard.refresh(relay(), code(), clientId(), movieInfo.takeUnless { streaming } ?: tvMovie(), watching = party != null || tvMovie() != null)
+                        planCard.refresh(relay(), code(), clientId(), movieInfo.takeUnless { streaming } ?: tvMovie(), watching = party != null || tvMovie() != null, isTv = atTheirTv)
                     }
                     if (party == null && !readingMovie) {
                         findPartnersMovie()
@@ -443,7 +465,9 @@ class MainActivity : ComponentActivity() {
                     ui.callTile.full -> Call.View.FULL
                     else -> Call.View.SOFT
                 }
+                if (party != null) lookForSecrets()
                 if (party != null) ui.subtitles.second = second?.at(player.currentPosition).orEmpty()
+                if (party != null && player is VlcPlayer) ui.subtitles.say(linesForVlc()?.at(player.currentPosition).orEmpty())
                 if (ui.chatPanel.isOpen) ui.chatPanel.showWaiting(post.isWaiting)
                 delay(if (party != null) 100 else if (seen) 250 else 2_000)
             }
@@ -477,8 +501,25 @@ class MainActivity : ComponentActivity() {
         if (seen) clouds?.resume() else clouds?.pause()
     }
 
+    /** The partner waits on their own TV, so we meet there instead of at their phone. */
+    private var atTheirTv = false
+    private var askingAboutTv: String? = null
+
+    /** One yes is enough for good, or until we forget the partner. */
+    private fun askAboutTheirTv() {
+        val tv = Introduction.guest(this) ?: return
+        if (party != null || !pages.isEmpty || askingAboutTv == tv || linkState !is LinkState.Paired) return
+        askingAboutTv = tv
+        Sheet(this, R.string.their_tv, R.string.their_tv_text)
+            .primary(R.string.their_tv_yes) { Introduction.reply(this, tv, yes = true, ::newCode) }
+            .secondary(R.string.their_tv_no) { Introduction.reply(this, tv, yes = false, ::newCode) }
+            .show()
+    }
+
+    private fun meetingPlace() = (if (atTheirTv) PartnersTv.place(this) else null) ?: linkState as? LinkState.Paired
+
     /** What our TV plays, as that is what the partner needs to have too. */
-    private fun tvMovie() = if (PhoneLink.knowsTv(this) && party == null) ownTv.state?.takeIf { it.duration > 0 }?.info else null
+    private fun tvMovie() = if (PhoneLink.knowsTv(this) && party == null) ownTv.state?.takeIf { it.duration > 0 && !it.direct }?.info else null
 
     /** The first screen comes alive once, when KetChi opens. */
     private fun welcome() = ui.logo.post {
@@ -763,6 +804,7 @@ class MainActivity : ComponentActivity() {
             }
         } else if (linkState is LinkState.Paired && before.isPairing) {
             pairingPage = null
+            Introduction.forget(this) // it was with whoever was here before
             pages.closeAll()
             toast(R.string.pair_done)
             celebrate()
@@ -830,7 +872,7 @@ class MainActivity : ComponentActivity() {
     /** It works without the partner too, as their phone may be gone for good. */
     private fun askToForget() {
         Sheet(this, R.string.pair_forget, R.string.pair_forget_sure)
-            .primary(R.string.pair_forget_keep) { forgetPartner() }
+            .holdPrimary(R.string.pair_forget_keep, Contents.HOLD_TO_FORGET_MS) { forgetPartner() }
             .item(R.string.pair_forget_all) {
                 Sheet(this, R.string.pair_forget_all, R.string.pair_forget_all_sure)
                     .holdPrimary(R.string.delete_yes) {
@@ -847,6 +889,9 @@ class MainActivity : ComponentActivity() {
     private fun forgetPartner() {
         link.forgetPartner()
         post.forget()
+        post.secrets.forget()
+        Introduction.forget(this)
+        atTheirTv = false
         toast(R.string.pair_forgotten)
     }
 
@@ -861,7 +906,7 @@ class MainActivity : ComponentActivity() {
         }
         val type = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         Sheet(this, R.string.pair_type, R.string.pair_type_where)
-            .field("", R.string.code_hint, type, R.string.code_yes) { typed ->
+            .field("", R.string.code_hint, type, R.string.code_yes, code = true) { typed ->
                 val code = codeIn(typed)
                 if (code != null) link.join(code) else toast(R.string.bad_code)
                 code != null
@@ -928,7 +973,7 @@ class MainActivity : ComponentActivity() {
     private fun askForCode() {
         val type = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         Sheet(this, R.string.code_title, R.string.code_text)
-            .field("", R.string.code_hint, type, R.string.code_yes) { typed ->
+            .field("", R.string.code_hint, type, R.string.code_yes, code = true) { typed ->
                 val code = typed.filterNot(Char::isWhitespace).uppercase()
                 val good = code.matches(codePattern)
                 if (good) prefs.edit().putString("code", code).apply() else toast(R.string.bad_code)
@@ -1473,9 +1518,149 @@ class MainActivity : ComponentActivity() {
         ui.chatPanel.add(line)
     }
 
+    // ---- Secret notes ----
+
+    /** Where the movie was a moment ago, to notice when it passes a note. */
+    private var secretsFrom = 0L
+    private val secretsDue = ArrayDeque<SecretNote>()
+
+    /** The partner's notes open when their scene comes. Those that were skipped wait for the end. */
+    private fun lookForSecrets() {
+        val now = player.currentPosition
+        val over = opened && player.playbackState == Player.STATE_ENDED
+        val print = if (streaming) planCard.partnerMovie?.fingerprint else movieInfo?.fingerprint
+        val passed = when {
+            over -> post.secrets.between(-1, Long.MAX_VALUE, player.duration, print)
+            player.isPlaying && now - secretsFrom in 1..PASSES_MS -> post.secrets.between(secretsFrom, now, player.duration, print)
+            else -> emptyList()
+        }
+        secretsFrom = now
+        for (note in passed) if (secretsDue.none { it.id == note.id }) secretsDue += note
+        if (secretsDue.isEmpty() || small || ui.secret.visibility == View.VISIBLE) return
+        val note = secretsDue.removeFirst()
+        post.secrets.found(post, note)
+        ui.secret.show(note, chat.voiceFile(note.id))
+        ui.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun secretFound(id: String) {
+        val line = post.secrets.wasFound(id) ?: return
+        if (ui.chatPanel.isOpen) ui.chatPanel.add(line)
+        toast(R.string.secret_found)
+    }
+
+    /** Words or a voice for a later scene. */
+    @SuppressLint("ClickableViewAccessibility") // writing works for everybody
+    private fun hideSecret() {
+        val duration = player.duration
+        if (party == null || !opened || duration < 60_000) return
+        val print = (if (streaming) planCard.partnerMovie?.fingerprint else movieInfo?.fingerprint).orEmpty()
+        val here = player.currentPosition
+        // Not for right now: that is what messages are for.
+        var place = minOf(here + 10 * 60_000, (here + duration) / 2)
+        closeChat()
+
+        val dp = resources.displayMetrics.density
+        val time = TextView(this).apply {
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text))
+            text = getString(R.string.secret_at, placeOf(place))
+        }
+        val bar = SeekBar(this).apply {
+            max = (duration / 1_000).toInt()
+            progress = (place / 1_000).toInt()
+            contentDescription = getString(R.string.secret_place)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, now: Int, byHand: Boolean) {
+                    place = now * 1_000L
+                    time.text = getString(R.string.secret_at, placeOf(place))
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            })
+        }
+        val sheet = Sheet(this, R.string.secret_title, R.string.secret_text)
+        fun hide(words: String, voice: VoiceShape? = null, sound: ByteArray? = null) {
+            post.secrets.hide(post, place.coerceIn(1_000, duration - 1_000), duration, print, words, voice, sound)
+            Toast.makeText(this, getString(R.string.secret_hidden, placeOf(place)), Toast.LENGTH_LONG).show()
+        }
+        sheet.custom(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (6 * dp).toInt(), 0, (10 * dp).toInt())
+            addView(time)
+            addView(bar)
+        })
+        sheet.field("", R.string.secret_hint, InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT, R.string.secret_hide) { words ->
+            if (words.isNotEmpty()) hide(words)
+            words.isNotEmpty()
+        }
+        // A call has the microphone already.
+        if (!inCall()) {
+            val speak = layoutInflater.inflate(R.layout.field_button, null) as Button
+            val voice = VoiceRecorder(this)
+            speak.setText(R.string.secret_speak)
+            speak.setBackgroundResource(R.drawable.field)
+            speak.setTextColor(getColor(R.color.text))
+            speak.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (52 * dp).toInt()).apply {
+                topMargin = (8 * dp).toInt()
+                bottomMargin = (4 * dp).toInt()
+            }
+            fun finish() {
+                if (!voice.isRecording) return
+                val recorded = voice.stop()
+                quieten(false)
+                speak.setText(R.string.secret_speak)
+                val (file, shape) = recorded ?: return toast(R.string.voice_hold)
+                hide("", shape, file.readBytes())
+                sheet.close()
+            }
+            voice.onSound = { millis, _ -> speak.text = getString(R.string.voice_recording, millis / 1_000) }
+            voice.onFull = ::finish
+            speak.setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> when {
+                        !canUseMicrophone() -> {
+                            afterPermission = { toast(R.string.voice_hold) }
+                            asking = true
+                            followSmallWindow()
+                            askForCallAccess.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        }
+                        voice.start() -> {
+                            VoicePlayer.stop()
+                            quieten(true)
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        else -> toast(R.string.voice_busy)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> finish()
+                }
+                true
+            }
+            sheet.custom(speak).onClosed { finish() }
+        }
+        sheet.atSide().show()
+    }
+
     /** The movie makes room for a voice. */
     private fun quieten(quiet: Boolean) {
-        if (player.isCommandAvailable(Player.COMMAND_SET_VOLUME)) player.volume = if (quiet) 0.15f else 1f
+        voiceMessage = quiet
+        makeRoom()
+    }
+
+    private var voiceMessage = false
+    private var talking = false
+    private var loudness = ValueAnimator()
+
+    /** Down quickly, or the first words are lost, and back up gently. */
+    private fun makeRoom() {
+        val goal = if (voiceMessage) 0.15f else if (talking) 0.3f else 1f
+        loudness.cancel()
+        loudness = ValueAnimator.ofFloat(player.volume, goal).apply {
+            duration = if (goal < player.volume) 150 else 700
+            addUpdateListener { player.volume = it.animatedValue as Float }
+            start()
+        }
     }
 
     /** Dots, until their words come or they stop. */
@@ -1511,7 +1696,7 @@ class MainActivity : ComponentActivity() {
         if (ui.chatPanel.isOpen) return ui.chatPanel.add(line)
         showUnread(true)
         // The small window has no room for words, and the first screen has none over it.
-        if (small || party == null) Toast.makeText(this, "💬 $words", Toast.LENGTH_LONG).show() else ui.said.show(words, ours = false)
+        if (small || party == null) Toast.makeText(this, "💬 " + Hearts.plain(words), Toast.LENGTH_LONG).show() else ui.said.show(words, ours = false)
     }
 
     /** What the two of them want to watch, on both phones. */
@@ -1708,8 +1893,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val shown = videos.map { found ->
-                val length = DateUtils.formatElapsedTime(found.duration / 1000)
-                found to page.pictureItem(found.name, "${sizeName(found.size)}, $length", stay = true) {
+                val length = if (found.duration > 0) ", " + DateUtils.formatElapsedTime(found.duration / 1000) else ""
+                found to page.pictureItem(found.name, sizeName(found.size) + length, stay = true) {
                     askToDelete(found.name, sizeName(found.size)) { isStill(found.uri, found.name) && library.delete(found.uri) }
                 }
             }
@@ -1737,7 +1922,7 @@ class MainActivity : ComponentActivity() {
     private fun showMovies(short: Boolean = false) {
         lifecycleScope.launch {
             val videos = if (library.canSearch()) withContext(Dispatchers.IO) { library.movies() } else emptyList()
-            val (movies, clips) = videos.partition { (it.duration >= MOVIE_MS) != short }
+            val (movies, clips) = videos.partition { (it.duration >= MOVIE_MS || it.duration == 0L) != short }
             if (party != null || isDestroyed) return@launch
             val none = movies.isEmpty() && library.canSearch()
             val page = Page(pages, getString(
@@ -1749,8 +1934,8 @@ class MainActivity : ComponentActivity() {
             ), library.freeSpace().takeIf { it < NEARLY_FULL && !short }?.let { getString(R.string.room_low, sizeName(it)) })
             val shown = movies.take(MOST_MOVIES).map { found ->
                 val size = Formatter.formatShortFileSize(this@MainActivity, found.size)
-                val length = DateUtils.formatElapsedTime(found.duration / 1000)
-                found to page.pictureItem(found.name, "$length, $size") {
+                val length = if (found.duration > 0) DateUtils.formatElapsedTime(found.duration / 1000) + ", " else ""
+                found to page.pictureItem(found.name, length + size) {
                     if (short) pages.closeAll()
                     chooseMovie(found.uri)
                 }
@@ -1834,9 +2019,38 @@ class MainActivity : ComponentActivity() {
 
     /** Only on this phone: the two screens may have different shapes. */
     private fun showPictureSize() {
-        val (mode, name) = PICTURE_SIZES[prefs.getInt("pictureSize", 0)]
+        val (mode, name) = PICTURE_SIZES[pictureSize()]
         ui.playerView.resizeMode = mode
         ui.playerView.findViewById<View>(R.id.pictureSize).stateDescription = getString(name)
+        placeSubtitles()
+    }
+
+    /** Black bars that are part of the film itself. */
+    private var bars: Bars? = null
+
+    private fun lookForBars(movie: Uri) {
+        bars = null
+        lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) { blackBars(this@MainActivity, movie) }
+            if (party == null || watched != movie) return@launch
+            bars = found
+            placeSubtitles()
+        }
+    }
+
+    /** Crop also cuts off the bars in the film itself. Below the picture, the subtitles get the black part if they fit there. */
+    private fun placeSubtitles() {
+        val picture = ui.playerView.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+        val crop = ui.playerView.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
+        val bars = bars
+        val larger = if (crop && bars != null) 1 / (1 - bars.top - bars.bottom) else 1f
+        // It grows around the point that keeps the film in the middle. A call may move the picture aside, so that stays free.
+        picture.pivotX = picture.width / 2f
+        picture.pivotY = picture.height * if (bars != null) bars.top / (bars.top + bars.bottom) else 0.5f
+        picture.scaleX = larger
+        picture.scaleY = larger
+        val inside = if (crop) 0f else (bars?.bottom ?: 0f) * picture.height
+        ui.subtitles.bar = maxOf(0f, ui.playerView.height - picture.bottom + inside)
     }
 
     /** Fill cuts off the picture's edges, and the subtitles are drawn on the picture. */
@@ -1845,13 +2059,23 @@ class MainActivity : ComponentActivity() {
         picture.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
             val across = maxOf(0, (right - left - ui.playerView.width) / 2)
             val down = maxOf(0, (bottom - top - ui.playerView.height) / 2)
-            picture.post { ui.playerView.subtitleView?.setPadding(across, down, across, down) }
+            picture.post {
+                ui.playerView.subtitleView?.setPadding(across, down, across, down)
+                placeSubtitles()
+            }
         }
     }
 
+    /** Kept as the mode itself, so a new size in the list never changes what somebody chose. Up to 0.1.9 it was the place in the list. */
+    private fun pictureSize(): Int {
+        val mode = prefs.getInt("pictureMode", -1)
+        val place = PICTURE_SIZES.indexOfFirst { it.first == mode }
+        return if (place >= 0) place else prefs.getInt("pictureSize", 0).coerceIn(PICTURE_SIZES.indices)
+    }
+
     private fun nextPictureSize() {
-        val next = (prefs.getInt("pictureSize", 0) + 1) % PICTURE_SIZES.size
-        prefs.edit().putInt("pictureSize", next).apply()
+        val next = (pictureSize() + 1) % PICTURE_SIZES.size
+        prefs.edit().putInt("pictureMode", PICTURE_SIZES[next].first).apply()
         showPictureSize()
         pictureSizeName?.cancel()
         pictureSizeName = Toast.makeText(this, PICTURE_SIZES[next].second, Toast.LENGTH_SHORT).apply { show() }
@@ -1911,7 +2135,10 @@ class MainActivity : ComponentActivity() {
             ui.playerView.player = null
             player.release()
         }
+        loudness.cancel()
+        new.volume = if (::player.isInitialized) player.volume else 1f
         player = new
+        makeRoom()
         player.addListener(playerListener)
         ui.playerView.player = SharedPlayer(player, ::countFirst, ::shareState)
         ui.subtitles.show(emptyList())
@@ -2033,15 +2260,15 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Subtitles the viewer chose. They show at once, on both phones. */
-    private fun useSubtitles(uri: Uri) {
-        val name = fileName(uri).orEmpty()
+    private fun useSubtitles(uri: Uri, name: String = fileName(uri).orEmpty(), isOnline: Boolean = false) {
         lifecycleScope.launch {
             val file = try {
                 withContext(Dispatchers.IO) { copySubtitles(this@MainActivity, uri, name) }
             } catch (_: IOException) {
                 return@launch toast(R.string.subtitles_no_room)
             } ?: return@launch toast(R.string.bad_subtitles)
-            prefs.edit().putString("subtitles", file.uri.toString()).putString("subtitles.name", file.name).apply()
+            prefs.edit().putString("subtitles", file.uri.toString()).putString("subtitles.name", file.name)
+                .putString("subtitles.online", if (isOnline) file.uri.toString() else null).apply()
             subtitles = file
             val party = party ?: return@launch Toast.makeText(
                 this@MainActivity, getString(R.string.subtitles_ready, file.name), Toast.LENGTH_LONG,
@@ -2064,6 +2291,23 @@ class MainActivity : ComponentActivity() {
     private val secondFile get() = File(filesDir, "second-subtitles")
 
     /** The one chosen for this movie, if any. */
+    /** VLC would draw a file's subtitles onto the picture, where Fill and Crop cut them off. So we show them, as always. */
+    private fun linesForVlc(): SecondSubtitles? {
+        val file = shownSubtitles
+        if (file !== readForVlc) {
+            readForVlc = file
+            vlcLines = try {
+                file?.uri?.path?.let { SecondSubtitles.read(File(it).readText()) }
+            } catch (_: IOException) {
+                null
+            }
+        }
+        return vlcLines
+    }
+
+    private var readForVlc: SubtitleFile? = null
+    private var vlcLines: SecondSubtitles? = null
+
     private fun readSecond(): SecondSubtitles? {
         if (prefs.getString("second.movie", null) != watched?.toString() || !secondFile.isFile) return null
         return SecondSubtitles.read(secondFile.readText())
@@ -2141,9 +2385,14 @@ class MainActivity : ComponentActivity() {
                     .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
             }
         }
+        if (OnlineSubtitlesSearch.isPossible) sheet.item(getString(R.string.online_title), getString(R.string.online_text)) { searchOnline() }
         sheet.item(R.string.subtitles_from_file) { pickSubtitleFile() }
         val secondName = prefs.getString("second.name", null).takeIf { second != null }
         sheet.item(getString(R.string.second), secondName ?: getString(R.string.second_text)) { chooseSecond() }
+        sheet.item(getString(R.string.words_light), getString(if (ui.subtitles.lightsUp) R.string.words_light_on else R.string.words_light_off)) {
+            ui.subtitles.lightsUp = !ui.subtitles.lightsUp
+            prefs.edit().putBoolean("subtitles.light", ui.subtitles.lightsUp).apply()
+        }
         sheet.item(R.string.set_look) { showLooks() }
         val sounds = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isTrackSupported(0, true) }
         if (sounds.size > 1) {
@@ -2192,8 +2441,77 @@ class MainActivity : ComponentActivity() {
             .build()
     }
 
+    /** Only when asked: OpenSubtitles.com sees which movie it is. */
+    private fun searchOnline(language: String = prefs.getString("subtitles.language", null) ?: OnlineSubtitlesSearch.languages().first()) {
+        val name = (if (streaming) planCard.partnerMovie?.name else (watched ?: movie)?.let(::fileName)) ?: return
+        val file = (watched ?: movie).takeUnless { streaming }
+        val inMovie = party != null
+        val spoken = OnlineSubtitlesSearch.nameOf(language)
+        val looking = Sheet(this, getString(R.string.online_title), getString(R.string.online_looking, titleOf(name), spoken))
+        if (inMovie) looking.atSide()
+        var gone = false
+        looking.onClosed { gone = true }
+        looking.show()
+        lifecycleScope.launch {
+            val answer = withContext(Dispatchers.IO) { OnlineSubtitlesSearch.search(this@MainActivity, file, name, language) }
+            if (gone || isDestroyed || inMovie != (party != null)) return@launch
+            looking.close()
+            val found = (answer as? OnlineAnswer.Found)?.it
+            val words = when {
+                found == null -> getString(if (answer is OnlineAnswer.NoInternet) R.string.online_offline else R.string.online_trouble)
+                found.isEmpty() -> getString(R.string.online_none, titleOf(name), spoken)
+                else -> spoken
+            }
+            val sheet = Sheet(this@MainActivity, getString(R.string.online_title), words)
+            if (inMovie) sheet.atSide()
+            if (found != null) prefs.edit().putString("subtitles.language", language).apply() else sheet.primary(R.string.online_again) { searchOnline(language) }
+            for (one in found.orEmpty()) {
+                val about = listOfNotNull(
+                    getString(R.string.online_fits).takeIf { one.fits }, getString(R.string.online_sounds).takeIf { one.sounds },
+                    resources.getQuantityString(R.plurals.online_downloads, one.downloads, NumberFormat.getInstance().format(one.downloads)),
+                )
+                sheet.item(one.name, about.joinToString(" · ")) { fetchOnline(one, name) }
+            }
+            sheet.item(getString(R.string.online_language), null) { chooseOnlineLanguage() }
+            // They ask for these words wherever people search.
+            sheet.item(getString(R.string.online_from), null) { openElsewhere(Intent(Intent.ACTION_VIEW, Uri.parse(OnlineSubtitlesSearch.HOME))) }
+            sheet.show()
+        }
+    }
+
+    private fun chooseOnlineLanguage() {
+        val sheet = Sheet(this, R.string.online_language)
+        if (party != null) sheet.atSide()
+        val ours = OnlineSubtitlesSearch.languages()
+        for (code in ours + (OnlineSubtitlesSearch.allLanguages() - ours.toSet())) {
+            sheet.item(OnlineSubtitlesSearch.nameOf(code)) { searchOnline(code) }
+        }
+        sheet.show()
+    }
+
+    private fun fetchOnline(which: OnlineSubtitles, movieName: String) {
+        toast(R.string.online_coming)
+        val before = watched ?: movie
+        lifecycleScope.launch {
+            when (val answer = withContext(Dispatchers.IO) { OnlineSubtitlesSearch.fetch(this@MainActivity, which) }) {
+                // Another movie by now.
+                is OnlineAnswer.Found -> if ((watched ?: movie) == before) {
+                    useSubtitles(Uri.fromFile(answer.it), "${titleOf(movieName)}.${which.language}.srt", isOnline = true)
+                }
+                is OnlineAnswer.Enough -> Toast.makeText(
+                    this@MainActivity,
+                    if (answer.again.isEmpty()) getString(R.string.online_enough) else getString(R.string.online_enough_until, answer.again),
+                    Toast.LENGTH_LONG,
+                ).show()
+                OnlineAnswer.NoInternet -> toast(R.string.online_offline)
+                OnlineAnswer.Trouble -> toast(R.string.online_trouble)
+            }
+        }
+    }
+
     private fun askForSubtitles() {
         val sheet = Sheet(this, getString(R.string.subtitles_title), subtitles?.name)
+        if (OnlineSubtitlesSearch.isPossible) sheet.item(getString(R.string.online_title), getString(R.string.online_text)) { searchOnline() }
         if (!library.canSearch()) {
             sheet.item(R.string.subtitles_from_folder) { pickFolder.launch(movie?.let { folderOf(this, it) }) }
         }
@@ -2253,11 +2571,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Made up on first use. Accepting an invitation replaces it with the partner's. */
-    private fun code(): String = (linkState as? LinkState.Paired)?.room ?: prefs.getString("code", null)?.takeIf(codePattern::matches)
+    private fun code(): String = meetingPlace()?.room ?: prefs.getString("code", null)?.takeIf(codePattern::matches)
         ?: newCode().also { prefs.edit().putString("code", it).apply() }
 
     /** The partner's phone or this one. A server is only used by those who set one up before pairing. */
-    private fun relay() = (linkState as? LinkState.Paired)?.address
+    private fun relay() = meetingPlace()?.address
         ?: prefs.getString("relay", null)?.takeIf(relayPattern::matches)
 
     private fun clientId(): String = prefs.getString("clientId", null)
@@ -2291,6 +2609,10 @@ class MainActivity : ComponentActivity() {
         pages.closeAll()
         call = Call(this, joined, ui.partnerVideo, ui.ownVideo, ::showCall, ::showHeart)
         call?.onFaces = { showFaces(true) }
+        call?.onTalk = { on ->
+            talking = on
+            makeRoom()
+        }
         call?.onReaction = ::showReaction
         partnerHereAt = 0
         call?.onTyping = { showTyping(true) }
@@ -2304,6 +2626,7 @@ class MainActivity : ComponentActivity() {
         ledAlone = false
         still.sign(SystemClock.elapsedRealtime())
         call?.onDrawing = ui.drawing::follow
+        call?.onHand = ui.hands::follow
         call?.onCount = { on -> if (on) countDown(ours = false) else ui.count.stop() }
         counted = false
         call?.onProblem = ::toast
@@ -2348,6 +2671,7 @@ class MainActivity : ComponentActivity() {
         }
         player.setMediaItem(playerItem(uri, shownSubtitles), position)
         player.prepare()
+        if (uri.scheme != PARTNER_SCHEME) lookForBars(uri) else bars = null
     }
 
     /** Starts as soon as the partner lets us stream. */
@@ -2415,6 +2739,8 @@ class MainActivity : ComponentActivity() {
             .build()
 
     private fun shareSubtitles(joined: Party, file: SubtitleFile) {
+        // Those from OpenSubtitles.com are only for whoever asked for them. The partner can look for their own.
+        if (file.uri.toString() == prefs.getString("subtitles.online", null)) return
         lifecycleScope.launch {
             val content = withContext(Dispatchers.IO) {
                 try {
@@ -2706,6 +3032,8 @@ class MainActivity : ComponentActivity() {
             .build()
     }
 
+    private var differsSince = 0L
+
     private fun showStatus(status: Status) {
         val message = when (status) {
             Status.CONNECTING -> R.string.connecting
@@ -2715,7 +3043,10 @@ class MainActivity : ComponentActivity() {
             Status.TOGETHER, Status.ROOM_FULL -> null
         }
         // Whoever watches alone doesn't need to read all the time that they do.
-        val quiet = status in ALONE && player.playWhenReady || ui.goodbye.visibility == View.VISIBLE
+        // That their movies differ is worth a word too, but not over the whole movie.
+        val now = SystemClock.elapsedRealtime()
+        if (status != Status.DIFFERENT_LENGTHS || !player.playWhenReady) differsSince = now
+        val quiet = status in ALONE && player.playWhenReady || now - differsSince > WARNS_MS || ui.goodbye.visibility == View.VISIBLE
         ui.status.visibility = if (message == null || quiet) View.GONE else View.VISIBLE
         if (message != null) ui.status.setText(message)
         val warning = status == Status.DIFFERENT_LENGTHS
@@ -2767,6 +3098,9 @@ class MainActivity : ComponentActivity() {
         ui.root.removeCallbacks(stopTyping)
         ui.count.stop()
         ui.drawing.clear()
+        ui.hands.clear()
+        ui.secret.hide()
+        secretsDue.clear()
         draw(false)
         ui.subtitles.second = ""
         ui.pinned.visibility = View.GONE
@@ -2849,7 +3183,7 @@ class MainActivity : ComponentActivity() {
         ui.playerView.hideController()
         ui.playerView.useController = !small
         ui.chatPanel.close()
-        for (view in listOf(ui.drawing, ui.drawingDone, ui.pinned, ui.said, ui.reactions, ui.heart, ui.level, ui.faces)) {
+        for (view in listOf(ui.hands, ui.drawing, ui.drawingDone, ui.pinned, ui.said, ui.reactions, ui.heart, ui.level, ui.faces)) {
             view.clipBounds = if (small) Rect() else null
         }
         showCall()
@@ -2886,6 +3220,7 @@ class MainActivity : ComponentActivity() {
         WaitingCheck.onScreen = true
         WaitingCheck.clear(this)
         link.wake()
+        if (PhoneLink.knowsDirect(this)) PhoneLink.ofDirect(this).wake()
         post.reader = reader
         post.start()
         ui.root.post { if (party != null) keepCallGoing(inCall()) }
@@ -2920,17 +3255,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         leaveParty()
+        loudness.cancel()
         smallWindow.close()
         player.release()
         super.onDestroy()
     }
 
-    private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    private fun toast(message: Int) = Toast.makeText(this, Hearts.plain(getString(message)), Toast.LENGTH_LONG).show()
 
     private companion object {
+        /** The movie is looked at ten times a second. More than this was a jump. */
+        private const val PASSES_MS = 1_500L
+        private const val WARNS_MS = 8_000L
         private val PICTURE_SIZES = listOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT to R.string.picture_fit,
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM to R.string.picture_fill,
+            AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT to R.string.picture_crop,
             AspectRatioFrameLayout.RESIZE_MODE_FILL to R.string.picture_stretch,
         )
         private const val GOBLIN = "io.github.artsbyankit.bandwidthgoblin"

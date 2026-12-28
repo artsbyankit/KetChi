@@ -41,6 +41,10 @@ pub(crate) fn new_code() -> String {
         .collect()
 }
 
+pub(crate) fn is_code(text: &str) -> bool {
+    text.len() == 8 && text.bytes().all(|letter| LETTERS.contains(&letter))
+}
+
 /// Whoever knows the code can work out where to call.
 fn meeting_place(code: &str) -> SecretKey {
     SecretKey::from_bytes(&Sha256::digest(format!("ketchi pairing code {code}")).into())
@@ -191,7 +195,7 @@ pub(crate) async fn join(
             return Ok(None);
         }
         let room = String::from_utf8(read::<8>(&mut from).await?.to_vec())?;
-        if !room.bytes().all(|letter| LETTERS.contains(&letter)) {
+        if !is_code(&room) {
             return Err("not a room".into());
         }
         to.write_all(&[1]).await?;

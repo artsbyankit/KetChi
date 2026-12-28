@@ -3,13 +3,13 @@
 
     <string name="start_text">Snuggle up. You both see it at the same second, however far apart you are.</string>
     <!-- The same sentence as in the phone app. -->
-    <string name="about">Made for long-distance couples. Whenever you want to spend some time together, don\'t let the distance get in the way 💙</string>
+    <string name="about">Made for long-distance couples. Whenever you want to spend some time together, don\'t let the distance get in the way 🩵</string>
     <string name="start_title">Movie night\nfor two bunnies</string>
     <string name="start_carry_on">Hop back in</string>
     <string name="start_left">%1$s · %2$s left</string>
     <string name="start_movies">Pick a movie</string>
     <string name="start_connect">Connect</string>
-    <string name="start_connected">Connected 💙</string>
+    <string name="start_connected">Connected 🩵</string>
 
     <string name="connect_title">Hop onto this TV</string>
     <string-array name="connect_steps">
@@ -26,7 +26,7 @@
 
     <string name="start_phone_away">Hopped off for now</string>
     <string name="connect_new">New code</string>
-    <string name="phone_title">Connected with this TV 💙</string>
+    <string name="phone_title">Connected with this TV 🩵</string>
     <string name="phone_away">The other device hopped off for now. Open KetChi on it.</string>
     <string name="phone_second">This TV is your phone\'s big screen, and your phone is the remote.</string>
     <string name="phone_partner">You two bunnies snuggle up and watch from here.</string>
@@ -38,12 +38,12 @@
     <string name="partner_alone">Just you for now. Your bunny can hop in any time.</string>
     <string name="partner_opening">Your bunny is opening the movie…</string>
     <string name="partner_different">Your bunny has a different version of this movie</string>
-    <string name="partner_joined">Snuggled up together 💙</string>
+    <string name="partner_joined">Snuggled up together 🩵</string>
     <string name="partner_not_there">Waiting for your bunny…</string>
     <string name="partner_asked">Asking your bunny for the movie…</string>
     <string name="partner_gone">Your bunny hopped off. The movie goes on.</string>
     <string name="partner_no_movie">Your bunny\'s device doesn\'t send the movie. A browser can\'t: then you both need the file.</string>
-    <string name="partner_sent">Your bunny can watch it now 💙</string>
+    <string name="partner_sent">Your bunny can watch it now 🩵</string>
     <string name="movie_theirs">Your bunny\'s movie</string>
 
     <string name="movies_title">Pick a movie to cuddle to</string>
@@ -68,7 +68,7 @@
     <string name="still_ask">Still awake, bunny?  Press any button.</string>
     <string name="still_paused">Paused at %s, so you don\'t miss a thing, sleepy bunny.</string>
     <string name="still_partner">Your bunny may have fallen asleep 💤 Paused at %s.</string>
-    <string name="end_title">The end, bunnies 🐰💙</string>
+    <string name="end_title">The end, bunnies 🐰🩵</string>
     <string name="end_together">You two watched %s together. Nose boop!</string>
     <string name="end_alone">You watched %s. Next time with your bunny?</string>
     <string name="end_another">One more, please</string>
@@ -77,10 +77,28 @@
     <string name="picture_size">Change the picture size</string>
     <string name="picture_fit">Fit</string>
     <string name="picture_fill">Fill</string>
+    <string name="picture_crop">Crop</string>
     <string name="picture_stretch">Stretch</string>
     <string name="player_languages">Subtitles and sound</string>
     <string name="player_ends">Ends at %s</string>
     <string name="languages_words">Subtitles</string>
+    <string name="online_title">Find subtitles online, 5 a day</string>
+    <string name="online_text">Subtitles provided by OpenSubtitles.com. They see the name of your movie.</string>
+    <string name="online_looking">Looking for %1$s in %2$s…</string>
+    <string name="online_none">Nothing for %1$s in %2$s</string>
+    <string name="online_offline">No answer. Is the internet there?</string>
+    <string name="online_trouble">That didn\'t work. Try again later.</string>
+    <string name="online_again">Try again</string>
+    <string name="online_fits">★ %s</string>
+    <string name="online_star">%s · ★ made for your file</string>
+    <string name="online_language">Another language</string>
+    <string name="online_back">Back to the list</string>
+    <string name="online_coming">Fetching the subtitles…</string>
+    <string name="online_here">Here are your subtitles</string>
+    <string name="online_enough">You\'ve used your 5 free downloads for today</string>
+    <string name="online_enough_until">You\'ve used your 5 free downloads. More in %s.</string>
+    <string name="words_light_on">Words light up: on</string>
+    <string name="words_light_off">Words light up: off</string>
     <string name="languages_sound">Sound</string>
     <string name="languages_file">From the movie\'s folder</string>
     <string name="languages_off">Off</string>
@@ -112,7 +130,7 @@
     <string-array name="messages">
         <item>Wait for me 🥺</item>
         <item>Pause a sec? 🐰</item>
-        <item>I\'m here 💙</item>
+        <item>I\'m here 🩵</item>
     </string-array>
 
     <string name="settings_title">Settings</string>

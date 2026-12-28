@@ -14,6 +14,8 @@
     <!-- To share the screen during a call. Android asks every time. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- The heartbeat while holding hands. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- So this phone keeps its TV and the partner in step while its screen is off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- To say that the partner is waiting, also after the phone was restarted. -->

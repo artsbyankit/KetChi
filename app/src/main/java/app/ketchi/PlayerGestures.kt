@@ -18,8 +18,16 @@ import android.view.WindowManager
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Slide up or down on the left for brightness and on the right for volume. Only this phone changes. */
-class PlayerGestures(private val activity: Activity, private val level: LevelView, private val call: CallTile) : View.OnTouchListener {
+/**
+ * Slide up or down on the left for brightness and on the right for volume. Only this phone changes. A finger that rests on the
+ * movie looks for the partner's hand.
+ */
+class PlayerGestures(
+    private val activity: Activity, private val level: LevelView, private val call: CallTile, private val hands: HandsView,
+    private val canHold: () -> Boolean,
+) : View.OnTouchListener {
+    private var touched: MotionEvent? = null
+    private var rests: Runnable? = null
     private val sound = activity.getSystemService(AudioManager::class.java)
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop
     private val edge = 32 * activity.resources.displayMetrics.density
@@ -49,21 +57,58 @@ class PlayerGestures(private val activity: Activity, private val level: LevelVie
                 sliding = false
                 // Slides from the edges belong to Android: notifications, home, back.
                 allowed = event.y in edge..view.height - edge && event.x in edge..view.width - edge
+                stopWaiting(view)
+                if (allowed && canHold()) wait(view, event)
             }
-            MotionEvent.ACTION_POINTER_DOWN -> allowed = sliding
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                allowed = sliding
+                stopWaiting(view)
+            }
             MotionEvent.ACTION_MOVE -> {
+                if (hands.isHolding) {
+                    hands.hold(view.x + event.x, view.y + event.y)
+                    return true
+                }
+                if (abs(event.x - startX) > slop || abs(event.y - startY) > slop) stopWaiting(view)
                 val (across, up) = abs(event.x - startX) to startY - event.y
                 if (!sliding && allowed && abs(up) > slop && abs(up) > 1.5f * across) begin(view, event)
                 if (!sliding && across > slop) allowed = false
                 if (sliding) set((startLevel + (startY - event.y) / (view.height * 0.8f)).coerceIn(0f, 1f))
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (sliding) {
-                sliding = false
-                level.hideSoon()
-                return true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                stopWaiting(view)
+                if (hands.isHolding) {
+                    hands.letGo()
+                    return true
+                }
+                if (sliding) {
+                    sliding = false
+                    level.hideSoon()
+                    return true
+                }
             }
         }
         return sliding
+    }
+
+    private fun wait(view: View, event: MotionEvent) {
+        val down = MotionEvent.obtain(event)
+        touched = down
+        rests = Runnable {
+            rests = null
+            allowed = false
+            notATap(view, down)
+            down.recycle()
+            touched = null
+            hands.hold(view.x + startX, view.y + startY)
+        }.also { view.postDelayed(it, REST_MS) }
+    }
+
+    private fun stopWaiting(view: View) {
+        rests?.let(view::removeCallbacks)
+        rests = null
+        touched?.recycle()
+        touched = null
     }
 
     private fun begin(view: View, event: MotionEvent) {
@@ -71,7 +116,11 @@ class PlayerGestures(private val activity: Activity, private val level: LevelVie
         brightness = startX < view.width / 2f
         startY = event.y
         startLevel = if (brightness) currentBrightness() else currentVolume()
-        // The player must not take this for a tap.
+        notATap(view, event)
+    }
+
+    /** The player must not take this for one. */
+    private fun notATap(view: View, event: MotionEvent) {
         val cancel = MotionEvent.obtain(event)
         cancel.action = MotionEvent.ACTION_CANCEL
         view.onTouchEvent(cancel)
@@ -101,6 +150,10 @@ class PlayerGestures(private val activity: Activity, private val level: LevelVie
         val ours = activity.window.attributes.screenBrightness
         if (ours >= 0) return ours
         return Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+    }
+
+    private companion object {
+        const val REST_MS = 450L
     }
 
     /** Gives the brightness back to Android. */

@@ -1,5 +1,6 @@
 package app.ketchi.tv
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -19,6 +20,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import app.ketchi.Hearts
 import app.ketchi.Tick
 import kotlin.concurrent.thread
 import org.json.JSONArray
@@ -65,6 +67,7 @@ class MainActivity : ComponentActivity(), Live.Listener {
         }
         root.addView(curtain, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
+        Hearts.watch(root)
         // On the first screen Back leaves KetChi, as everywhere on a TV.
         goBack = onBackPressedDispatcher.addCallback(this) {
             when {
@@ -239,8 +242,9 @@ class MainActivity : ComponentActivity(), Live.Listener {
     fun tell() {
         toldAt = SystemClock.elapsedRealtime()
         val sound = getSystemService(AudioManager::class.java)
-        live.send("tv") {
+        live.sendPhone("tv") {
             player?.describe(this)
+            live.describe(this)
             live.movie?.let { put("info", it.toJson()) }
             put("volume", sound.getStreamVolume(AudioManager.STREAM_MUSIC))
             put("loudest", sound.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
@@ -278,7 +282,7 @@ class MainActivity : ComponentActivity(), Live.Listener {
     private fun sendMovies(all: List<Movie>) = runOnUiThread {
         listed = all
         all.chunked(12).forEachIndexed { part, some ->
-            live.send("movies") {
+            live.sendPhone("movies") {
                 put("from", part * 12)
                 put("list", JSONArray(some.mapIndexed { at, movie ->
                     JSONObject().put("index", part * 12 + at).put("title", movie.title.take(120)).put("duration", movie.duration)
@@ -324,6 +328,7 @@ class MainActivity : ComponentActivity(), Live.Listener {
         if (page.resolveActivity(packageManager) != null) startActivity(page)
     }
 
+    @SuppressLint("RestrictedApi") // the usual way to see keys; the library marks its own copy by mistake
     override fun dispatchKeyEvent(event: KeyEvent) =
         changing || pile.last().screen.onKey(event) || super.dispatchKeyEvent(event)
 

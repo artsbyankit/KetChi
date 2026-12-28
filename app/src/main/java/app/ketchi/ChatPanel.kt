@@ -46,7 +46,9 @@ class ChatPanel(context: Context, attrs: AttributeSet?) : LinearLayout(context, 
     var onReact = { _: Reaction -> }
     var onTyping = {}
     var onPen = {}
+    var onSecret = {}
     private var pen: View? = null
+    private var secret: View? = null
     var onLove = { _: ChatLine -> }
     var voiceFile = { _: String -> File("") }
 
@@ -136,6 +138,15 @@ class ChatPanel(context: Context, attrs: AttributeSet?) : LinearLayout(context, 
         }
         this.pen = pen
         quick.addView(pen, LayoutParams((44 * dp).toInt(), LayoutParams.MATCH_PARENT))
+        val secret = ImageView(context).apply {
+            setImageResource(R.drawable.secret)
+            scaleType = ImageView.ScaleType.CENTER
+            setBackgroundResource(R.drawable.round_ripple)
+            contentDescription = resources.getString(R.string.secret_title)
+            setOnClickListener { onSecret() }
+        }
+        this.secret = secret // first, as further right it would be out of sight
+        quick.addView(secret, 0, LayoutParams((44 * dp).toInt(), LayoutParams.MATCH_PARENT))
         for (words in resources.getStringArray(R.array.say)) {
             val chip = TextView(context).apply {
                 text = words
@@ -182,6 +193,7 @@ class ChatPanel(context: Context, attrs: AttributeSet?) : LinearLayout(context, 
         this.overMovie = overMovie
         findViewById<View>(R.id.chatPin).visibility = if (overMovie) VISIBLE else GONE
         pen?.visibility = if (overMovie) VISIBLE else GONE
+        secret?.visibility = if (overMovie) VISIBLE else GONE
         dress()
         lines.removeAllViews()
         shown.clear()

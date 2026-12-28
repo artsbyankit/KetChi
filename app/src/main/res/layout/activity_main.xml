@@ -233,6 +233,13 @@
             android:layout_height="190dp"
             android:layout_gravity="center_vertical" />
 
+        <app.ketchi.HandsView
+            android:id="@+id/hands"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:translationZ="2dp" />
+
         <app.ketchi.DrawView
             android:id="@+id/drawing"
             android:layout_width="match_parent"
@@ -302,6 +309,15 @@
             android:textColor="@color/white"
             android:textSize="18sp"
             android:translationZ="4dp"
+            android:visibility="gone" />
+
+        <!-- A note that waited for this scene. -->
+        <app.ketchi.SecretCard
+            android:id="@+id/secret"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:translationZ="6dp"
             android:visibility="gone" />
 
         <!-- When the movie is over. -->

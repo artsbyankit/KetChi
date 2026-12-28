@@ -32,7 +32,6 @@ check() {
 }
 built=app/build/outputs/apk/release
 check $built/app-arm64-v8a-release.apk arm64-v8a app.ketchi
-check $built/app-armeabi-v7a-release.apk armeabi-v7a app.ketchi
 tv=tv/build/outputs/apk/release/tv-release.apk
 check $tv "arm64-v8a' 'armeabi-v7a" app.ketchi.tv
 
@@ -41,7 +40,6 @@ cp $built/app-arm64-v8a-release.apk "$apk"
 # For GitHub: the same names every time, so links to the latest version keep working.
 mkdir -p ../KetChi-github
 cp "$apk" ../KetChi-github/KetChi.apk
-cp $built/app-armeabi-v7a-release.apk ../KetChi-github/KetChi-32bit.apk
 cp $tv ../KetChi-github/KetChi-TV.apk
-(cd ../KetChi-github && for file in KetChi KetChi-32bit KetChi-TV; do shasum -a 256 $file.apk > $file.apk.sha256; done)
+(cd ../KetChi-github && for file in KetChi KetChi-TV; do shasum -a 256 $file.apk > $file.apk.sha256; done)
 echo "KetChi $name (number $code) is ready: $(cd .. && pwd)/KetChi-$name.apk"

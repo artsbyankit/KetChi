@@ -28,6 +28,8 @@ the picture and sound of a call use the encryption that is usual for video calls
 - **To start a call,** each phone asks a Cloudflare server (`stun.cloudflare.com`) for its own internet address.
 - **To see whether there is a newer KetChi,** the app asks GitHub once a day. GitHub sees your internet address, as with any
   website. Nothing about you or your movies is sent.
+- **If you look for subtitles online,** [OpenSubtitles.com](https://www.opensubtitles.com) sees the name of the movie, a number worked out
+  from the file, the language and your internet address. KetChi only asks them when you tap the button.
 - **Your partner's phone** and your internet providers can see that the two phones are connected, as with any call.
 
 If someone gives you the address of a KetChi server to use instead of pairing, whoever runs it can read your messages and
@@ -37,7 +39,8 @@ dates. Pairing doesn't use such a server.
 
 - **All files:** to find movies and subtitles by itself, and to delete a finished movie if you say so. You can refuse and
   pick files yourself.
-- **Camera and microphone:** the camera only for calls, the microphone for calls and while you record a voice message.
+- **Camera and microphone:** the camera only for calls, the microphone for calls and while you record a voice message or a secret note.
+  During a call, KetChi also checks how loud you two are, to make the movie quieter. It keeps nothing of that.
 - **Your screen:** only when you share it in a call. Android asks you every time.
 - **Notifications:** to say that your partner is waiting. For that, KetChi asks your partner's phone about every 15 minutes
   while it is closed. No server of ours is involved.

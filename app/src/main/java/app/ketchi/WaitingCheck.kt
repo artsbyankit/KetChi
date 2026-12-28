@@ -51,6 +51,7 @@ class WaitingCheck : JobService() {
         val until = SystemClock.elapsedRealtime() + LOOK_FOR_MS
         while (!stopped && !onScreen && SystemClock.elapsedRealtime() < until) {
             val state = link.state() as? LinkState.Paired ?: return false
+            if (PartnersTv.waits(this)) return true
             if (state.reach != Reach.OFFLINE) {
                 val clientId = getSharedPreferences("ketchi", MODE_PRIVATE).getString("clientId", null) ?: return false
                 val plan = (lookAtPlan(state.address, state.room, clientId) as? PlanResult.Known)?.plan
@@ -67,7 +68,7 @@ class WaitingCheck : JobService() {
 
     private fun tellMessage(letter: Letter) {
         val words = when (letter.kind) {
-            Letter.SAY -> letter.text
+            Letter.SAY -> Hearts.plain(letter.text)
             Letter.VOICE -> getString(R.string.voice_arrived)
             else -> return
         }
@@ -84,7 +85,7 @@ class WaitingCheck : JobService() {
         val notice = NotificationCompat.Builder(this, MESSAGES)
             .setSmallIcon(R.drawable.heart_small)
             .setColor(getColor(R.color.heart))
-            .setContentTitle(getString(R.string.message_title))
+            .setContentTitle(Hearts.plain(getString(R.string.message_title)))
             .setContentText(words)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(hidden)
@@ -107,7 +108,7 @@ class WaitingCheck : JobService() {
         val notice = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.heart_small)
             .setColor(getColor(R.color.heart))
-            .setContentTitle(getString(R.string.waiting_title))
+            .setContentTitle(Hearts.plain(getString(R.string.waiting_title)))
             .setContentText(getString(R.string.waiting_text))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)

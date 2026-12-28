@@ -145,8 +145,8 @@ abstract class Contents<T : Contents<T>>(
     }
 
     /** Something to type. The answer goes to [done], which returns whether it's any good. */
-    fun field(value: String, hint: Int, type: Int, button: Int, stay: Boolean = false, done: (String) -> Boolean): T {
-        val field = add<EditText>(R.layout.sheet_field)
+    fun field(value: String, hint: Int, type: Int, button: Int, stay: Boolean = false, code: Boolean = false, done: (String) -> Boolean): T {
+        val field = add<EditText>(if (code) R.layout.sheet_code else R.layout.sheet_field)
         this.field = field
         field.inputType = InputType.TYPE_CLASS_TEXT or type
         field.setHint(hint)
@@ -184,41 +184,60 @@ abstract class Contents<T : Contents<T>>(
         button(secondary, words, stay, chosen)
 
     /** For what can't be undone: hold the button until it has filled up. Letting go stops it. */
-    @SuppressLint("ClickableViewAccessibility") // a screen reader's double tap still works, through the click listener
-    fun holdPrimary(words: Int, chosen: () -> Unit): T {
+    fun holdPrimary(words: Int, time: Long = HOLD_MS, chosen: () -> Unit): T {
         primary(words, chosen = chosen)
+        hold(primary, time, let = {}) {
+            close()
+            chosen()
+        }
+        return this as T
+    }
+
+    /** At the top left, away from everything that is tapped often. A short tap only says what to do. */
+    fun holdCorner(words: Int, time: Long, tapped: () -> Unit, chosen: () -> Unit): T {
+        val corner = root.findViewById<Button>(R.id.corner)
+        corner.show(activity.getString(words))
+        corner.setOnClickListener { chosen() } // only a screen reader gets here
+        hold(corner, time, tapped, chosen)
+        return this as T
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // a screen reader's double tap still works, through the click listener
+    private fun hold(button: Button, time: Long, let: () -> Unit, chosen: () -> Unit) {
         val pill = GradientDrawable().apply {
             cornerRadius = 100 * activity.resources.displayMetrics.density
             setColor(activity.getColor(R.color.hold))
         }
         val fill = ClipDrawable(pill, Gravity.START, ClipDrawable.HORIZONTAL)
-        primary.background = LayerDrawable(arrayOf(primary.background, fill))
+        button.background = LayerDrawable(listOfNotNull(button.background, fill).toTypedArray())
         val filling = ValueAnimator.ofInt(0, FULL)
         filling.interpolator = LinearInterpolator()
         filling.addUpdateListener { fill.level = it.animatedValue as Int }
+        var done = false
         // Not the animation's end: phones can have animations turned off, which end at once.
         val held = Runnable {
-            primary.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            close()
+            done = true
+            button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             chosen()
         }
-        primary.setOnTouchListener { view, event ->
+        button.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    done = false
                     view.parent.requestDisallowInterceptTouchEvent(true)
-                    filling.duration = HOLD_MS
+                    filling.duration = time
                     filling.start()
-                    view.postDelayed(held, HOLD_MS)
+                    view.postDelayed(held, time)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     view.removeCallbacks(held)
                     filling.cancel()
                     fill.level = 0
+                    if (!done && event.actionMasked == MotionEvent.ACTION_UP) let()
                 }
             }
             true
         }
-        return this as T
     }
 
     private fun button(button: Button, words: Int, stay: Boolean, chosen: () -> Unit): T {
@@ -233,6 +252,9 @@ abstract class Contents<T : Contents<T>>(
     companion object {
         private const val FULL = 10_000 // where a ClipDrawable shows everything
         private const val HOLD_MS = 2_500L
+
+        /** For a connection, which nobody should lose by accident. */
+        const val HOLD_TO_FORGET_MS = 5_000L
 
         /** A button that shows a small feeling. */
         fun sign(context: Context, reaction: Reaction): View {

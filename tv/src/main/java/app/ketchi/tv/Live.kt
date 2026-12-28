@@ -59,9 +59,22 @@ class Live private constructor(private val context: Context) : Post.Reader {
     var listener: Listener? = null
     var state: LinkState = LinkState.Alone
         private set
+    /** The room this movie is in: the partner's, or the phone's if that one stands between us. */
     var party: Party? = null
         private set
     private var room = ""
+
+    /** The phone in their hand, while this TV meets the partner itself. */
+    private var remote: Party? = null
+    private var remoteRoom = ""
+
+    /** The way to the partner that needs no phone in between, see [app.ketchi.Introduction]. */
+    private var direct: LinkState.Paired? = null
+    val isDirect get() = isSecondScreen && direct != null
+
+    /** A second screen that only knows its phone, and hears from it what the partner does. */
+    val followsPhone get() = isSecondScreen && !isDirect
+    private var directIsThere = false
     private var running = false
 
     /** The movie on the screen, as the phone needs to know it. */
@@ -73,7 +86,7 @@ class Live private constructor(private val context: Context) : Post.Reader {
         private set
 
     /** The name of the movie that the partner could send right now. */
-    val canSend get() = theirs?.name?.takeIf { isPhoneThere && !isSecondScreen && !partnerIsWeb }
+    val canSend get() = theirs?.name?.takeIf { (if (isDirect) directIsThere else isPhoneThere) && !followsPhone && !partnerIsWeb }
 
     /** The phone has KetChi open right now. */
     var isPhoneThere = false
@@ -90,6 +103,7 @@ class Live private constructor(private val context: Context) : Post.Reader {
             if (field == value) return
             field = value
             prefs.edit().putBoolean(SECOND, value).apply()
+            if (!value) forgetDirect()
         }
 
     fun start() {
@@ -98,6 +112,7 @@ class Live private constructor(private val context: Context) : Post.Reader {
         post.reader = this
         post.start()
         link.wake()
+        if (PhoneLink.knowsDirect(context)) PhoneLink.ofDirect(context).wake()
         turn.run()
         tell.run()
     }
@@ -109,12 +124,13 @@ class Live private constructor(private val context: Context) : Post.Reader {
         post.reader = null
         post.stop()
         leave()
+        leaveRemote()
     }
 
     private val turn = object : Runnable {
         override fun run() {
             follow()
-            main.postDelayed(this, if (party != null) 100 else 300)
+            main.postDelayed(this, if (party != null || remote != null) 100 else 300)
         }
     }
 
@@ -122,6 +138,12 @@ class Live private constructor(private val context: Context) : Post.Reader {
         val new = link.state()
         val changed = new != state
         state = new
+        val wasDirect = direct
+        direct = if (isSecondScreen && PhoneLink.knowsDirect(context)) PhoneLink.ofDirect(context).state() as? LinkState.Paired else null
+        if ((wasDirect == null) != (direct == null)) leaveMovie() // from now on this movie is in another room
+        val direct = direct
+        if (direct != null && new is LinkState.Paired) return followBoth(new, direct)
+        leaveRemote()
         if (new !is LinkState.Paired) {
             leave()
             if (new is LinkState.Alone) isSecondScreen = false
@@ -136,18 +158,55 @@ class Live private constructor(private val context: Context) : Post.Reader {
             leave()
         }
         if (changed) listener?.onStateChanged()
-        val party = party ?: return
+        followMovie(party ?: return, fromPhone = isSecondScreen)
+    }
+
+    private fun followMovie(party: Party, fromPhone: Boolean) {
         val tick = party.tick(listener?.position() ?: 0, listener?.isLoading() ?: false)
         status = tick.status
-        for (signal in party.takeSignals()) {
+        hear(party, fromPhone)
+        party.takeMessage()?.let { listener?.onMessage(it) }
+        listener?.onTick(tick)
+    }
+
+    private fun hear(from: Party, fromPhone: Boolean) {
+        for (signal in from.takeSignals()) {
             try {
-                receive(JSONObject(signal))
+                receive(JSONObject(signal), fromPhone)
             } catch (_: JSONException) {
                 // From a newer KetChi, perhaps.
             }
         }
-        party.takeMessage()?.let { listener?.onMessage(it) }
-        listener?.onTick(tick)
+    }
+
+    /** The movie is in the partner's room, and the phone's room is only for the remote. */
+    private fun followBoth(phone: LinkState.Paired, partner: LinkState.Paired) {
+        val old = shownReach
+        shownReach = phone.reach
+        if (old != shownReach) listener?.onStateChanged()
+        if (phone.room != remoteRoom || remote == null) {
+            leaveRemote()
+            remoteRoom = phone.room
+            remote = Party(phone.address, phone.room, clientId)
+        }
+        val remote = remote ?: return
+        val idle = remote.tick(0, false)
+        hear(remote, fromPhone = true)
+        if (!isWatching) leave()
+        else if (partner.room != room || party == null) {
+            leave()
+            room = partner.room
+            party = Party(partner.address, partner.room, clientId)
+        }
+        val party = party ?: return listener?.onTick(idle) ?: Unit
+        followMovie(party, fromPhone = false)
+    }
+
+    private var shownReach: Reach? = null
+
+    private fun leaveRemote() {
+        remote?.leave()
+        remote = null
     }
 
     /** So the next movie begins as a new visit, and the phone sees that this one is over. */
@@ -162,13 +221,23 @@ class Live private constructor(private val context: Context) : Post.Reader {
         status = Status.CONNECTING
     }
 
-    private fun receive(message: JSONObject) {
+    /** Only the phone may use this TV like a remote. A partner can't, even if their KetChi was changed. */
+    private fun receive(message: JSONObject, fromPhone: Boolean) {
         when (message.getString("type")) {
-            "react" -> Reaction.entries.find { it.name == message.getString("what") }?.let { listener?.onReaction(it) }
-            "ring" -> send("end") // a TV has no camera
-            "together" -> if (isSecondScreen) listener?.onTogether(message.optBoolean("on"))
+            "react" -> Reaction.entries.find { it.name == message.getString("what") }?.let {
+                listener?.onReaction(it)
+                // Without the phone in between, both others hear of it from here.
+                if (isDirect) (if (fromPhone) party else remote)?.sendSignal(message.toString())
+            }
+            "ring" -> if (!isDirect || !fromPhone) send("end") // a TV has no camera
+            "together" -> if (followsPhone && fromPhone) listener?.onTogether(message.optBoolean("on"))
             "asleep" -> listener?.onAsleep(message.optLong("at"))
-            "remote" -> if (isSecondScreen) listener?.onCommand(message)
+            "remote" -> if (fromPhone) when (message.optString("do")) {
+                "introduce" -> PhoneLink.ofDirect(context) // from now on it says who it is
+                "trust" -> PhoneLink.ofDirect(context).trust(message.getString("id"), message.getString("room"), hosts = false)
+                "distrust" -> forgetDirect()
+                else -> listener?.onCommand(message)
+            }
         }
     }
 
@@ -176,7 +245,24 @@ class Live private constructor(private val context: Context) : Post.Reader {
         party?.sendSignal(JSONObject().put("type", type).apply(fill).toString())
     }
 
-    fun react(reaction: Reaction) = send("react") { put("what", reaction.name) }
+    /** What only the phone in their hand needs to know. */
+    fun sendPhone(type: String, fill: JSONObject.() -> Unit = {}) {
+        (if (isDirect) remote else party)?.sendSignal(JSONObject().put("type", type).apply(fill).toString())
+    }
+
+    /** For the phone: whether it is only the remote, and how the partner can recognise this TV. */
+    fun describe(json: JSONObject) {
+        if (PhoneLink.knowsDirect(context)) json.put("directId", PhoneLink.ofDirect(context).id()).put("direct", isDirect)
+    }
+
+    private fun forgetDirect() {
+        if (PhoneLink.knowsDirect(context)) PhoneLink.ofDirect(context).forgetPartner()
+    }
+
+    fun react(reaction: Reaction) {
+        send("react") { put("what", reaction.name) }
+        if (isDirect) sendPhone("react") { put("what", reaction.name) }
+    }
 
     fun say(words: String) {
         post.send(Letter.SAY, words)
@@ -213,6 +299,7 @@ class Live private constructor(private val context: Context) : Post.Reader {
 
     fun forget() {
         isSecondScreen = false
+        forgetDirect()
         partnerIsWeb = false
         isPhoneThere = false
         post.forget()
@@ -224,12 +311,17 @@ class Live private constructor(private val context: Context) : Post.Reader {
         override fun run() {
             val now = state as? LinkState.Paired
             val (movie, watching) = movie to isWatching
+            val partner = direct
             background.execute {
                 val plan = if (now == null || now.reach == Reach.OFFLINE) null
-                else (updatePlan(now.address, now.room, clientId, movie, null, watching) as? PlanResult.Known)?.plan
+                else (updatePlan(now.address, now.room, clientId, movie, null, watching && partner == null) as? PlanResult.Known)?.plan
+                val theirPlan = if (partner == null || partner.reach == Reach.OFFLINE) null
+                else (updatePlan(partner.address, partner.room, clientId, movie, null, watching) as? PlanResult.Known)?.plan
                 main.post {
+                    directIsThere = theirPlan?.online == true
                     val could = canSend
-                    if (plan != null) theirs = plan.partnerMovie
+                    if (partner != null) theirs = theirPlan?.partnerMovie ?: theirs
+                    else if (plan != null) theirs = plan.partnerMovie
                     if (plan?.online == true) partnerIsWeb = plan.partnerIsWeb
                     val there = plan?.online == true
                     val changed = there != isPhoneThere

@@ -10,7 +10,7 @@
     <string name="step_away">Waiting for your bunny</string>
     <string name="step_waiting">Your bunny is choosing</string>
     <string name="step_waiting_text">They don\'t have the movie yet. They can also watch it straight from your phone.</string>
-    <string name="step_ready">Two bunnies, all ready 💙</string>
+    <string name="step_ready">Two bunnies, all ready 🩵</string>
     <string name="step_ready_text">Start whenever you like. Your bunny can hop in at any time.</string>
     <string name="step_stream_text">The movie plays from your bunny\'s phone.</string>
     <string name="step_different">You have different movies</string>
@@ -35,7 +35,7 @@
     <string name="row_date">Movie date</string>
     <string name="row_date_none">Pick a day and time</string>
 
-    <string name="invite_text">Snuggle up and watch a movie with me on KetChi 🐰💙 Tap to join: %1$s</string>
+    <string name="invite_text">Snuggle up and watch a movie with me on KetChi 🐰🩵 Tap to join: %1$s</string>
     <string name="invited_title">Join your bunny?</string>
     <string name="invited_text">You\'ll watch your next movie together.</string>
     <string name="invited_yes">Join</string>
@@ -61,9 +61,9 @@
     <string name="still_watching">Still awake, bunny?\nTap anywhere</string>
     <string name="slept">Paused at %s, so you don\'t miss anything. Sleep tight 💤</string>
     <string name="partner_slept">Your bunny may have fallen asleep 💤\nPaused at %s.</string>
-    <string name="end_title">The end, bunnies 🐰💙</string>
+    <string name="end_title">The end, bunnies 🐰🩵</string>
     <string name="end_together">You two watched %s together. Nose boop!</string>
-    <string name="end_alone">You watched %s. Tell your bunny about it 💙</string>
+    <string name="end_alone">You watched %s. Tell your bunny about it 🩵</string>
     <string name="end_another">One more, please</string>
     <string name="end_again">Watch again</string>
     <string name="languages_words">Subtitles</string>
@@ -84,7 +84,7 @@
     <string name="tv_pictures_text">If it shows the same three pictures, choose \"Yes, connect\" there.</string>
     <string name="tv_failed">That didn\'t work. Is the code still on your TV?</string>
     <string name="tv_ready">Your TV is connected</string>
-    <string name="tv_together">You two are snuggled up on the TV 💙</string>
+    <string name="tv_together">You two are snuggled up on the TV 🩵</string>
     <string name="tv_alone">Playing on your TV</string>
     <string name="tv_away">Your TV isn\'t there</string>
     <string name="tv_away_text">Turn it on and open KetChi there.</string>
@@ -103,9 +103,18 @@
     <string name="tv_left">Left</string>
     <string name="tv_right">Right</string>
     <string name="tv_ok">OK</string>
+    <string name="tv_direct">Let this TV find your bunny by itself</string>
+    <string name="tv_direct_text">Then your phone can be off while you two watch. Your bunny says yes once.</string>
+    <string name="tv_direct_asked">Your bunny has been asked 🩵</string>
+    <string name="tv_direct_asked_text">Waiting for their yes. They need the newest KetChi. Tap to ask again.</string>
+    <string name="tv_direct_done">This TV finds your bunny by itself</string>
+    <string name="tv_direct_done_text">Your phone is only the remote now, and can be off.</string>
+    <string name="their_tv">May your bunny\'s TV join you?</string>
+    <string name="their_tv_text">Then you two can watch even when your bunny\'s phone is off. Everything stays encrypted. If you forget your bunny, their TV is forgotten too.\n\nSay yes only if your bunny really has a TV with KetChi.</string>
+    <string name="their_tv_yes">Yes, let it in</string>
+    <string name="their_tv_no">No</string>
     <string name="tv_forget">Forget this TV</string>
-    <string name="tv_forget_text">Your bunny stays connected</string>
-    <string name="tv_forget_sure">The TV then needs a new code to connect again.</string>
+    <string name="tv_forget_hold">To forget this TV, hold the button for 5 seconds. It then needs a new code to connect again. Your bunny stays connected.</string>
     <string name="set_easy">Go easy on this phone</string>
     <string name="set_easy_on">On: calmer effects and a smaller call picture</string>
     <string name="set_easy_off">Off. Turn it on if this phone gets slow or warm</string>
@@ -117,7 +126,7 @@
     <string name="set_server">KetChi server</string>
     <string name="set_server_none">Not set up yet</string>
     <string name="set_about">About KetChi</string>
-    <string name="about_text">Made for long-distance couples. Whenever you want to spend some time together, don\'t let the distance get in the way 💙 Free, without ads, and open source.</string>
+    <string name="about_text">Made for long-distance couples. Whenever you want to spend some time together, don\'t let the distance get in the way 🩵 Free, without ads, and open source.</string>
     <string name="about_version">Version</string>
     <string name="about_licences">Made with the help of</string>
     <string name="about_licences_text">VLC (LGPL 2.1), WebRTC (BSD), AndroidX Media3 (Apache 2.0), and Rust libraries under the MIT and Apache licences</string>
@@ -160,6 +169,27 @@
 
     <string name="subtitles_title">Subtitles</string>
     <string name="subtitles_from_folder">Look in the movie\'s folder</string>
+    <string name="words_light">Light up words as they\'re spoken</string>
+    <string name="words_light_on">On</string>
+    <string name="words_light_off">Off. Like the words of a song, at about the pace people speak</string>
+    <string name="online_title">Find subtitles online</string>
+    <string name="online_text">5 free downloads a day from OpenSubtitles.com, which then sees the name of your movie</string>
+    <string name="online_looking">Looking for %1$s in %2$s…</string>
+    <string name="online_none">Nothing for %1$s in %2$s. Try another language.</string>
+    <string name="online_offline">No answer. Check your internet and try again.</string>
+    <string name="online_trouble">OpenSubtitles.com can\'t help right now. Try again later.</string>
+    <string name="online_again">Try again</string>
+    <string name="online_fits">Made for your file</string>
+    <string name="online_sounds">With sounds</string>
+    <plurals name="online_downloads">
+        <item quantity="one">%s download</item>
+        <item quantity="other">%s downloads</item>
+    </plurals>
+    <string name="online_language">Another language</string>
+    <string name="online_from">Subtitles provided by OpenSubtitles.com</string>
+    <string name="online_coming">Fetching the subtitles…</string>
+    <string name="online_enough">You\'ve used your 5 free downloads for today. There are more tomorrow.</string>
+    <string name="online_enough_until">You\'ve used your 5 free downloads for today. There are more in %s.</string>
     <string name="subtitles_from_file">Choose a file</string>
     <string name="subtitles_none">No subtitles</string>
     <string name="no_subtitles_found">There are no subtitles for this movie in that folder.</string>
@@ -172,7 +202,7 @@
     <string name="waiting_partner">Your bunny can hop in any time.\nTap here to call them over</string>
     <string name="partner_choosing">Your bunny is opening the movie…</string>
     <string name="different_files">Your movies aren\'t equally long, so scenes may not match.</string>
-    <string name="partner_online">Your bunny is here 💙</string>
+    <string name="partner_online">Your bunny is here 🩵</string>
     <string name="partner_watching">Your bunny is waiting for you 🥺</string>
     <string name="partner_offline">Your bunny hopped off for now</string>
     <string name="partner_away">Your bunny left KetChi for a moment</string>
@@ -199,6 +229,7 @@
     <string name="picture_size">Change the picture size</string>
     <string name="picture_fit">Fit</string>
     <string name="picture_fill">Fill</string>
+    <string name="picture_crop">Crop</string>
     <string name="picture_stretch">Stretch</string>
     <string name="pin">Keep a message on the screen</string>
     <string name="chapters">Chapters</string>
@@ -264,7 +295,7 @@
     <string name="voice_arrived">🎤 Voice message</string>
     <string name="voice_busy">The microphone is busy right now.</string>
     <string name="message_channel">Messages</string>
-    <string name="message_title">Your bunny wrote 💙</string>
+    <string name="message_title">Your bunny wrote 🩵</string>
     <string name="message_hidden">New message in KetChi</string>
     <string name="next">Watch next</string>
     <string name="next_none">Collect the movies you two bunnies want to watch. You both see this list.</string>
@@ -273,7 +304,7 @@
     <string name="next_add">Add to our list</string>
     <string name="next_yours">Your idea</string>
     <string name="next_theirs">Your bunny\'s idea</string>
-    <string name="next_watched">We watched it 💙</string>
+    <string name="next_watched">We watched it 🩵</string>
     <string name="next_remove">Take it off the list</string>
     <string name="next_keep">Keep it</string>
     <string name="next_arrived">New on your list: %s</string>
@@ -308,6 +339,18 @@
     <string name="second_off">Turn it off</string>
     <string name="dictating">Your bunny can\'t hear you while you dictate</string>
     <string name="dictating_again">The microphone is free now. Tap it once more.</string>
+    <string name="secret_title">Hide a secret note</string>
+    <string name="secret_text">It pops up when your bunny gets to that scene. Until then, KetChi keeps quiet about it.</string>
+    <string name="secret_at">Pops up at %s</string>
+    <string name="secret_place">Where the note pops up</string>
+    <string name="secret_hint">Your note</string>
+    <string name="secret_hide">Hide it</string>
+    <string name="secret_speak">Or hold to speak it</string>
+    <string name="secret_hidden">Hidden at %s. Psst 🤫</string>
+    <string name="secret_from">A secret note from your bunny</string>
+    <string name="secret_found">Your bunny found your secret note 🩵</string>
+    <string name="hands_ours">Your bunny sees your finger</string>
+    <string name="hands_theirs">Rest your finger on theirs to hold hands</string>
     <string name="draw">Draw on the movie</string>
     <string name="draw_done">Draw with your finger. Tap here when done.</string>
     <string name="chat_close">Close messages</string>
@@ -330,9 +373,9 @@
     <string name="step_come_text">They\'re in the movie already. Hop in!</string>
     <string name="do_join">Hop in</string>
     <string name="do_call_over">Call your bunny over</string>
-    <string name="call_over_text">I\'m waiting for you in KetChi, bunny 💙 Open it and we can start!</string>
+    <string name="call_over_text">I\'m waiting for you in KetChi, bunny 🩵 Open it and we can start!</string>
     <string name="waiting_channel">Your bunny is waiting</string>
-    <string name="waiting_title">Your bunny is waiting for you 🥺💙</string>
+    <string name="waiting_title">Your bunny is waiting for you 🥺🩵</string>
     <string name="waiting_text">Tap to hop in with them.</string>
     <string name="notice_title">Know when your bunny is waiting?</string>
     <string name="notice_text">KetChi can tell you while it\'s closed. It looks about every 15 minutes, straight at your bunny\'s phone.</string>
@@ -346,7 +389,7 @@
     <string name="pair_qr">Show a QR code</string>
     <string name="pair_qr_text">Your bunny points their phone\'s camera at it. They need KetChi installed first.</string>
     <string name="pair_send">Send it with a download link</string>
-    <string name="pair_send_text">Let\'s snuggle up and watch a movie together on KetChi 🐰💙\n\nGet the app: https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi.apk\n\nThen copy this message, open KetChi and tap \"Connect with your bunny\", then \"Type their code\".\n\nKetChi code: %s</string>
+    <string name="pair_send_text">Let\'s snuggle up and watch a movie together on KetChi 🐰🩵\n\nGet the app: https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi.apk\n\nThen copy this message, open KetChi and tap \"Connect with your bunny\", then \"Type their code\".\n\nKetChi code: %s</string>
     <string name="pair_asked_title">Is this your bunny?</string>
     <string name="pair_asked_text">Ask them: do they see the same three pictures? If not, tap No.</string>
     <string name="pair_yes">Yes, connect us</string>
@@ -360,7 +403,7 @@
     <string name="pair_refused">Your bunny tapped No.</string>
     <string name="pair_lost">The connection was lost. Please try again.</string>
     <string name="pair_again">Try again</string>
-    <string name="pair_done">You two bunnies are connected 💙</string>
+    <string name="pair_done">You two bunnies are connected 🩵</string>
     <string name="pair_offline">Your bunny doesn\'t have KetChi open right now.</string>
     <string name="pair_helper">Your networks don\'t allow a direct way, so a helper passes everything on, still encrypted. Download the movie on both phones, as streaming would be too slow.</string>
     <string name="pair_direct">Straight from phone to phone, encrypted.</string>
@@ -391,7 +434,7 @@
     <string name="camera_rear_text">They see what you see</string>
     <string name="answer_front">Answer with the front camera</string>
     <string name="answer_rear">Answer with the rear camera</string>
-    <string name="call_incoming">Your bunny is calling 💙</string>
+    <string name="call_incoming">Your bunny is calling 🩵</string>
     <string name="call_incoming_text">Use headphones if you can, or they hear the movie twice.</string>
     <string name="call_calling">Calling…</string>
     <string name="call_connecting">Connecting…</string>
@@ -412,7 +455,7 @@
     <string name="call_no_camera">KetChi can\'t use the camera. You can allow it in your phone\'s settings.</string>
     <string name="date_now">It\'s movie time, bunnies!</string>
     <string name="date_passed">That time has already passed.</string>
-    <string name="step_ready_soon">%s your movie date starts 💙</string>
+    <string name="step_ready_soon">%s your movie date starts 🩵</string>
     <string name="call_needs_partner">Your bunny isn\'t here yet.</string>
 
     <string name="movies_short">Short videos</string>
@@ -427,7 +470,7 @@
     <string name="moment">Your moment</string>
     <string name="moment_share">Share this photo</string>
     <string name="moment_open">Open in the gallery</string>
-    <string name="moment_taken">Photo taken. So cute 💙</string>
+    <string name="moment_taken">Photo taken. So cute 🩵</string>
     <string name="moment_not_saved">The photo couldn\'t be saved.</string>
     <string name="moment_no_app">There\'s no app for this on your phone.</string>
 
@@ -439,7 +482,7 @@
     <string name="not_deleted">KetChi couldn\'t delete it. Try your Files app.</string>
 
     <string name="partner_time">%1$s for your bunny</string>
-    <string name="date_title">KetChi movie date 🐰💙</string>
+    <string name="date_title">KetChi movie date 🐰🩵</string>
     <string name="date_calendar">Add to my calendar</string>
     <string name="date_change">Change the date</string>
     <string name="date_remove">Remove the date</string>
@@ -448,7 +491,7 @@
     <string-array name="say">
         <item>Wait for me 🥺</item>
         <item>Hopping right back 🐰</item>
-        <item>I\'m here 💙</item>
+        <item>I\'m here 🩵</item>
         <item>I\'m on a call 📞</item>
         <item>Someone\'s calling me 📱</item>
         <item>Pause a sec? 🐰</item>

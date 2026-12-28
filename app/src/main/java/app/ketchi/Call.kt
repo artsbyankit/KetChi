@@ -284,6 +284,12 @@ class Call(
 
     var onDrawing = { _: List<Float>, _: Boolean -> }
 
+    /** Our finger on the movie, see [HandsView]. */
+    fun hand(x: Float, y: Float, on: Boolean) =
+        send("hand") { put("x", (x * 1_000).roundToInt()).put("y", (y * 1_000).roundToInt()).put("on", on) }
+
+    var onHand = { _: Float, _: Float, _: Boolean -> }
+
     /** The movie paused, as nobody seems to be awake here. */
     fun sayAsleep(at: Long) = send("asleep") { put("at", at) }
 
@@ -301,6 +307,9 @@ class Call(
     fun react(reaction: Reaction) = send("react") { put("what", reaction.name) }
 
     fun sendChapters(list: String) = send("chapters") { put("list", list) }
+
+    /** Somebody speaks in the call, or has stopped. */
+    var onTalk = { _: Boolean -> }
 
     /** How loud the partner is right now, from 0 to 1. */
     fun listen(heard: (Double) -> Unit) {
@@ -342,6 +351,9 @@ class Call(
                 val points = message.getJSONArray("points")
                 onDrawing(List(minOf(points.length(), 400)) { points.getInt(it) / 1_000f }, message.getBoolean("ends"))
             }
+            "hand" -> onHand(
+                message.getInt("x").coerceIn(0, 1_000) / 1_000f, message.getInt("y").coerceIn(0, 1_000) / 1_000f, message.getBoolean("on"),
+            )
             "count" -> onCount(message.getBoolean("on"))
             "away" -> onAway(message.getBoolean("on"))
             "chapters" -> onChapters(message.getString("list"))
@@ -453,6 +465,29 @@ class Call(
         private var closed = false
         private var lostAt = SystemClock.elapsedRealtime() // until it connects
 
+        private val talk = Native.talk()
+        private var talking = false
+        private val hear = object : Runnable {
+            override fun run() {
+                connection.getStats { report ->
+                    val stats = report.statsMap.values.filter { it.members["kind"] == "audio" }
+                    fun level(type: String) = (stats.find { it.type == type }?.members?.get("audioLevel") as? Number)?.toDouble() ?: 0.0
+                    val theirs = level("inbound-rtp")
+                    val ours = level("media-source")
+                    onMain {
+                        // While the microphone is off, it keeps the last level it had.
+                        val now = Native.hear(talk, if (microphoneOn && !lent) ours else 0.0, theirs)
+                        if (BuildConfig.BUILD_TYPE == "trial") Log.i(TAG, "ours=%.3f theirs=%.3f talking=$now".format(ours, theirs))
+                        if (now != talking) {
+                            talking = now
+                            onTalk(now)
+                        }
+                    }
+                }
+                main.postDelayed(this, HEAR_MS)
+            }
+        }
+
         private val check = object : Runnable {
             override fun run() {
                 connection.getStats { report -> onMain { chooseQuality(report) } }
@@ -492,6 +527,7 @@ class Call(
             openCamera()
             preferHardwareCodec()
             main.postDelayed(check, CHECK_MS)
+            main.postDelayed(hear, HEAR_MS)
             routeVoice()
             sound.registerAudioRecordingCallback(listeners, main)
         }
@@ -748,6 +784,7 @@ class Call(
             closed = true
             sound.unregisterAudioRecordingCallback(listeners)
             main.removeCallbacks(check)
+            main.removeCallbacks(hear)
             if (filming) camera?.stopCapture()
             connection.dispose()
             camera?.dispose()
@@ -762,6 +799,8 @@ class Call(
             soundDevice.release()
             gl.release()
             Native.closeChooser(chooser)
+            Native.closeTalk(talk)
+            if (talking) onTalk(false)
             restoreSound()
         }
 
@@ -836,6 +875,7 @@ class Call(
 
     companion object {
         private const val TAG = "KetChiCall"
+        private const val HEAR_MS = 150L
         private const val CHECK_MS = 2_000L
         private const val DICTATES = "dictates"
         private const val LENT_MS = 10_000L

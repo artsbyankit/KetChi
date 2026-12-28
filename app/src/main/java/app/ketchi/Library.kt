@@ -16,7 +16,11 @@ import java.io.FileNotFoundException
 import java.io.IOException
 
 /** A video found on this phone. */
-class FoundMovie(val uri: Uri, val name: String, val size: Long, val duration: Long)
+class FoundMovie(
+    val uri: Uri, val name: String, val size: Long,
+    /** 0 if Android can't read it, as with .avi. */
+    val duration: Long,
+)
 
 /** Finds movies and subtitles, so nobody has to know where their downloads went. */
 class Library(private val context: Context) {
@@ -33,7 +37,7 @@ class Library(private val context: Context) {
         )
         val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val newestFirst = "${MediaStore.Video.Media.DATE_ADDED} DESC"
-        val longEnough = "${MediaStore.Video.Media.DURATION} >= $SHORTEST_MS"
+        val longEnough = "${MediaStore.Video.Media.DURATION} >= $SHORTEST_MS OR ${MediaStore.Video.Media.DURATION} IS NULL"
         return context.contentResolver.query(videos, columns, longEnough, null, newestFirst)?.use { rows ->
             buildList {
                 while (rows.moveToNext()) {
@@ -75,7 +79,7 @@ class Library(private val context: Context) {
 
     /** The partner's movie, if it's on this phone too, under any name. Call it from a background thread. */
     fun find(theirs: MovieInfo): FoundMovie? = movies().firstOrNull { movie ->
-        val couldBe = theirs.duration == null || kotlin.math.abs(movie.duration - theirs.duration) < 2_000
+        val couldBe = theirs.duration == null || movie.duration == 0L || kotlin.math.abs(movie.duration - theirs.duration) < 2_000
         couldBe && fingerprints.getOrPut("${movie.uri} ${movie.size}") {
             try {
                 context.contentResolver.openFileDescriptor(movie.uri, "r")?.use { Native.fingerprint(it.fd) }

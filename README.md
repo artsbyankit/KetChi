@@ -3,7 +3,7 @@
 <h1 align="center">KetChi</h1>
 
 <p align="center">
-  Movie night for two bunnies, however far apart you are. 🐰💙<br>
+  Movie night for two bunnies, however far apart you are. 🐰🩵<br>
   Watch the same movie at the same second, and see each other while you do.<br>
   Free, open source, no ads, no accounts.
 </p>
@@ -41,10 +41,13 @@ same second. And if you're both busy, watch a little tonight and hop back in tog
 - **Your own files, full quality.** You each play your own copy. If only one of you has the movie, the other can watch it
   from that phone.
 - **Chat any time.** Messages, voice messages and hearts, during the movie or without one. Pin "Wait for me" to the screen.
+- **Hold hands.** You both rest a finger on the movie. When they meet, a heart beats, and both phones beat with it.
+- **Hide a secret note.** Write or speak it for a later scene. It pops up when your bunny gets there.
 - **Point at it.** Draw on the movie with a finger, and your bunny sees it. In a call you can also share your screen.
 - **Somebody has to go?** **Hop back in** brings you back to where you stopped, even days later. You can also start alone, and your
   bunny lands where you are.
 - **On your TV, too.** Connect KetChi on an Android TV with a code. Your phone becomes the remote, and your bunny stays in step.
+  If your bunny says yes once, the TV finds them by itself, and your phone can be off.
 - **Damaged or incomplete movies.** KetChi steps over the broken part and tells you how much it skipped. Your file isn't changed.
 - **Sleepy bunny?** KetChi asks after a while whether you're still watching, and pauses if nobody answers.
 - **Plan the next cuddle.** Keep a shared list of movies, and start them with a 3-2-1 on both phones.
@@ -53,6 +56,7 @@ same second. And if you're both busy, watch a little tonight and hop back in tog
 - **Only one of you has the movie?** The other starts watching at once, and the movie is kept on their phone meanwhile. If
   there isn't enough room, it only streams. **Settings > Make room on this phone** shows the biggest videos.
 - **Subtitles for both.** Two languages at once if you like. They go to your bunny too, in four looks and three sizes.
+  No subtitles? Find them online, 5 a day for free. Subtitles provided by [OpenSubtitles.com](https://www.opensubtitles.com).
 
 ## Start
 
@@ -69,8 +73,8 @@ KetChi plays movies you already have on your phone. It doesn't come with any. It
 extension soon.
 
 **"App not installed"?** Make sure the phone has at least 1 GB of space left, remove any older test version of KetChi, and
-download the file again in Chrome. If it still says so, the phone may need
-[the version for 32-bit phones](https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi-32bit.apk).
+download the file again in Chrome. Phones with 32-bit Android can't run
+new versions of KetChi.
 
 **To update,** download the new version and open it. Don't uninstall the old one first: that deletes your messages and the
 connection between your phones.

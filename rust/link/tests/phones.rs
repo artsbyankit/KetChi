@@ -142,3 +142,46 @@ async fn the_code_stays_until_a_new_one_is_wanted() {
     link.invite();
     assert_eq!(wait(&link, 5, code).await, second);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the internet"]
+async fn an_introduced_tv_gets_in_and_a_stranger_does_not() {
+    let [a, b, c] = ["bunny", "tv", "stranger"].map(folder);
+    let bunny = Link::start(&a).unwrap();
+    let tv = Link::start(&b).unwrap();
+    let stranger = Link::start(&c).unwrap();
+    let room = "ABCDEFGH";
+    assert!(!bunny.trust("nonsense", room, true));
+    assert!(!bunny.trust(&tv.id(), "../room", true));
+    assert!(!bunny.trust(&bunny.id(), room, true), "not itself");
+
+    // Only the TV has been told so far.
+    assert!(tv.trust(&bunny.id(), room, false));
+    assert!(stranger.trust(&bunny.id(), room, false));
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    assert!(!asks_time(&tv).await, "in without a yes");
+
+    assert!(bunny.trust(&tv.id(), room, true));
+    wait(&bunny, 40, connected).await;
+    wait(&tv, 40, connected).await;
+    assert_eq!((bunny.room(), tv.room()), (Some(room.into()), Some(room.into())));
+    assert!(asks_time(&bunny).await && asks_time(&tv).await);
+    assert!(!asks_time(&stranger).await, "a stranger got in");
+
+    // Forgotten means out at once, not only when the connection breaks off the next time.
+    bunny.forget_partner();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!asks_time(&tv).await, "still connected after being forgotten");
+    assert!(bunny.trust(&tv.id(), room, true));
+    wait(&tv, 40, connected).await;
+
+    // It lasts, and it ends when the bunny wants it to.
+    drop(tv);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let tv = Link::start(&b).unwrap();
+    wait(&tv, 40, connected).await;
+    bunny.forget_partner();
+    tokio::time::sleep(Duration::from_secs(15)).await;
+    assert_eq!(bunny.state(), State::Alone);
+    assert!(!asks_time(&tv).await, "still in after being forgotten");
+}

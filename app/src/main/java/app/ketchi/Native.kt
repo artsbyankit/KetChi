@@ -37,8 +37,14 @@ internal object Native {
     external fun chooseQuality(chooser: Long, available: Int, strained: Boolean): IntArray
     external fun closeChooser(chooser: Long)
 
+    external fun talk(): Long
+    external fun hear(talk: Long, ours: Double, theirs: Double): Boolean
+    external fun closeTalk(talk: Long)
+
     external fun startLink(context: Context, folder: String): Long
     external fun linkState(link: Long): String?
+    external fun linkId(link: Long): String?
+    external fun linkTrust(link: Long, id: String, room: String, hosts: Boolean): Boolean
     external fun linkDo(link: Long, what: Int, code: String)
 
     external fun fingerprint(file: Int): String?

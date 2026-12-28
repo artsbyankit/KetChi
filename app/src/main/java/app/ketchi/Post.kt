@@ -55,6 +55,7 @@ class Post private constructor(private val context: Context) {
 
     val chat = Chat(context)
     val next = NextList(context)
+    val secrets = SecretNotes(context, chat)
     private val main = Handler(Looper.getMainLooper())
     private val link = PhoneLink.of(context)
     private val prefs = context.getSharedPreferences("ketchi", Context.MODE_PRIVATE)
@@ -230,6 +231,8 @@ class Post private constructor(private val context: Context) {
             Letter.NEXT_DONE -> next.remove(letter.about)
             Letter.LOVE -> chat.love(letter.about, letter.text == "on")
         }
+        if (Introduction.receive(context, letter)) return
+        if (letter.kind == SecretNotes.HIDDEN) return secrets.receive(letter) // and not a word about it
         main.post { reader?.onLetter(letter) ?: onUnread(letter) }
     }
 

@@ -1,5 +1,6 @@
 //! Plays a second phone on a computer: `cargo run -p ketchi-link --example phone -- FOLDER`.
 //! Then type `invite`, `new`, `join CODE`, `yes`, `no`, `cancel` or `forget`.
+//! `id` prints who this is, and `trust ID ROOM host|guest` connects with somebody who was introduced.
 
 use std::io::BufRead;
 use std::time::Duration;
@@ -39,6 +40,12 @@ fn main() {
             ("no", _) => link.answer(false),
             ("cancel", _) => link.cancel(),
             ("forget", _) => link.forget_partner(),
+            ("id", _) => println!("id={}", link.id()),
+            ("trust", whom) => {
+                let parts: Vec<&str> = whom.split(' ').collect();
+                let fine = parts.len() == 3 && link.trust(parts[0], parts[1], parts[2] == "host");
+                println!("trust={fine}");
+            }
             _ => println!("invite, join CODE, yes, no, cancel or forget"),
         }
     }

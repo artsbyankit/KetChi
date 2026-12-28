@@ -17,7 +17,7 @@ use ketchi_client::{
     Status, Subtitles,
 };
 use ketchi_core::{
-    chapters, gaps, pick_subtitles, PlanUpdate, QualityChooser, SubtitleFormat, QUALITIES,
+    chapters, gaps, pick_subtitles, PlanUpdate, QualityChooser, SubtitleFormat, Talk, QUALITIES,
 };
 use ketchi_link::Link;
 
@@ -372,6 +372,28 @@ unsafe extern "system" fn Java_app_ketchi_Native_closeChooser(
     drop(Box::from_raw(chooser as *mut QualityChooser));
 }
 
+/// Give it to `closeTalk` in the end.
+#[no_mangle]
+extern "system" fn Java_app_ketchi_Native_talk(_: JNIEnv, _: JObject) -> jlong {
+    Box::into_raw(Box::new(Talk::default())) as jlong
+}
+
+#[no_mangle]
+unsafe extern "system" fn Java_app_ketchi_Native_hear(
+    _: JNIEnv,
+    _: JObject,
+    talk: jlong,
+    ours: f64,
+    theirs: f64,
+) -> jboolean {
+    (*(talk as *mut Talk)).hear(ours, theirs).into()
+}
+
+#[no_mangle]
+unsafe extern "system" fn Java_app_ketchi_Native_closeTalk(_: JNIEnv, _: JObject, talk: jlong) {
+    drop(Box::from_raw(talk as *mut Talk));
+}
+
 /// The reader outlives the party if need be. Give it to `closeReader` in the end.
 #[no_mangle]
 unsafe extern "system" fn Java_app_ketchi_Native_movieReader(
@@ -595,6 +617,32 @@ unsafe extern "system" fn Java_app_ketchi_Native_linkState(
             env.new_string(state.to_string()).ok()
         })
         .map_or(std::ptr::null_mut(), |state| state.into_raw())
+}
+
+#[no_mangle]
+unsafe extern "system" fn Java_app_ketchi_Native_linkId(
+    env: JNIEnv,
+    _: JObject,
+    handle: jlong,
+) -> jstring {
+    env.new_string(link(handle).id())
+        .map_or(std::ptr::null_mut(), |id| id.into_raw())
+}
+
+/// Connects with a device that the partner has introduced. Ask the viewer before.
+#[no_mangle]
+unsafe extern "system" fn Java_app_ketchi_Native_linkTrust(
+    mut env: JNIEnv,
+    _: JObject,
+    handle: jlong,
+    id: JString,
+    room: JString,
+    hosts: jboolean,
+) -> jboolean {
+    let (Some(id), Some(room)) = (text(&mut env, &id), text(&mut env, &room)) else {
+        return 0;
+    };
+    link(handle).trust(&id, &room, hosts != 0).into()
 }
 
 #[no_mangle]
