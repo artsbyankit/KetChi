@@ -456,7 +456,7 @@ class MainActivity : ComponentActivity() {
         movieInfo = null
         readingMovie = false
         if (name == null) return
-        showMovieRow(name)
+        showMovieRow(titleOf(name))
         readingMovie = true
         lifecycleScope.launch {
             val (info, part) = withContext(Dispatchers.IO) { readMovieInfo(this@MainActivity, uri, name) to partThere(this@MainActivity, uri) }
@@ -562,7 +562,7 @@ class MainActivity : ComponentActivity() {
         if (last == null) return
         val minutes = maxOf(1, (last.duration - last.position + 30_000) / 60_000)
         val left = if (minutes < 60) getString(R.string.minutes, minutes) else getString(R.string.hours_minutes, minutes / 60, minutes % 60)
-        ui.carryOn.showRow(getString(R.string.carry_on), getString(R.string.carry_on_left, last.name.substringBeforeLast('.'), left))
+        ui.carryOn.showRow(getString(R.string.carry_on), getString(R.string.carry_on_left, titleOf(last.name), left))
         ui.carryOn.setOnClickListener { carryOn(last) }
     }
 
@@ -2593,7 +2593,7 @@ class MainActivity : ComponentActivity() {
         val over = player.playbackState == Player.STATE_ENDED && !inCall() && !small
         if (over == (ui.goodbye.visibility == View.VISIBLE)) return
         if (!over) return Motion.show(ui.goodbye, false)
-        val name = watched?.let { if (streaming) planCard.partnerMovie?.name else fileName(it) }.orEmpty().substringBeforeLast('.')
+        val name = watched?.let { if (streaming) planCard.partnerMovie?.name else fileName(it) }.orEmpty().let(::titleOf)
         ui.goodbyeText.text = getString(if (inStep) R.string.end_together else R.string.end_alone, name)
         ui.playerView.hideController()
         Motion.show(ui.goodbye, true)

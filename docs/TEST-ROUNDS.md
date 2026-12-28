@@ -192,3 +192,13 @@ Not tested: the widget, "Update available" with a real update, and a film of sev
 ### The last test before 0.1.7: TV, phone in between, partner waiting
 
 "Hop back in" on the TV at 1:47, connected through the Pixel, while a pretend partner waits at 0:00: the partner comes along to 1:47.
+
+### After 0.1.7: the last three open tests on the Pixel
+
+- "Update available": a test version that calls itself 0.1.6 finds 0.1.7 on GitHub, shows the button, and the browser downloads the right file. By itself
+  KetChi looks once a day; "Look for a newer KetChi" under "About KetChi" looks at once.
+- The widget: shows the date, opens KetChi with a tap, changes at once when the date is removed.
+- A 4K movie of 5.2 GB from the partner's phone: starts at once, a jump into a part that isn't here yet works, whole after two and a half minutes over
+  the USB cable, the same to the last byte. A phone call in between paused it for both.
+
+Found and fixed for 0.1.8: long file names pushed the last button off the first screen.

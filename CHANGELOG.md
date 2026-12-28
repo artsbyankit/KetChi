@@ -1,5 +1,10 @@
 # What changed
 
+## 0.1.8
+
+- On the TV: picture size at the far left with the subtitles beside it, and only messages on the right
+- The phone shows the movie's title instead of a long file name, so everything fits on the first screen
+
 ## 0.1.7
 
 - KetChi now speaks bunny: your partner is now "your bunny", and the whole app is sweeter

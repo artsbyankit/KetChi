@@ -146,7 +146,7 @@ class PlanCard(
     fun describePartnerMovie(): String {
         val movie = plan?.partnerMovie ?: return ""
         val length = movie.duration?.let { DateUtils.formatElapsedTime(it / 1000) }
-        return listOfNotNull(movie.name, length).joinToString(", ")
+        return listOfNotNull(titleOf(movie.name), length).joinToString(", ")
     }
 
     /** "Sat 2 Jan, 9:00 pm", and what the clock will say for the partner if that's different. */

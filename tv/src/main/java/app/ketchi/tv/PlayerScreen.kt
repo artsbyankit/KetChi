@@ -90,13 +90,6 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         player = this@PlayerScreen.player
     }
 
-    /** Without it, the button beside it moves to the edge. */
-    private fun showLanguagesButton(show: Boolean) {
-        chooseLanguages.visibility = if (show) View.VISIBLE else View.GONE
-        (changeSize.layoutParams as LinearLayout.LayoutParams).marginStart = if (show) tv.dp(14) else 0
-        changeSize.requestLayout()
-    }
-
     private val looks = tv.getSharedPreferences("player", Context.MODE_PRIVATE)
 
     /** Fit, Fill or Stretch, as they left it in the last movie. */
@@ -155,11 +148,14 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             say.id = View.generateViewId()
             say.nextFocusRightId = say.id
         }
-        // Subtitles only show if the movie has something to choose.
-        for (button in listOf(chooseLanguages, changeSize)) button.layoutParams = LinearLayout.LayoutParams(tv.dp(60), tv.dp(60))
-        addView(look.row(chooseLanguages, changeSize, gap = 14), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))
-        showLanguagesButton(false)
-        changeSize.nextFocusRightId = View.NO_ID
+        addView(changeSize, FrameLayout.LayoutParams(tv.dp(60), tv.dp(60), Gravity.START or Gravity.CENTER_VERTICAL))
+        changeSize.id = View.generateViewId()
+        changeSize.nextFocusLeftId = changeSize.id
+        // Right beside it, with a little space. It only shows if the movie has something to choose.
+        addView(chooseLanguages, FrameLayout.LayoutParams(tv.dp(60), tv.dp(60), Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            marginStart = tv.dp(60 + 14)
+        })
+        chooseLanguages.visibility = View.INVISIBLE
         back.nextFocusLeftId = View.NO_ID
         forward.nextFocusRightId = View.NO_ID
     }
@@ -1025,7 +1021,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                showLanguagesButton(languages.hasChoice())
+                chooseLanguages.visibility = if (languages.hasChoice()) View.VISIBLE else View.INVISIBLE
                 // A movie without sound is fine. Sound that this TV doesn't know isn't.
                 val silent = tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
                 val missing = !tracks.isEmpty && (silent || !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true))
