@@ -36,7 +36,18 @@ android {
     buildTypes {
         // A separate app, so trying something out never touches the real one or its messages.
         debug { applicationIdSuffix = ".test" }
-        release { signingConfig = ketchi.takeIf { it.storeFile!!.exists() } }
+        release {
+            signingConfig = ketchi.takeIf { it.storeFile!!.exists() }
+            // Leaves out what KetChi doesn't use of its libraries.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
+        }
+        // Just like the release, but a separate app: for trying a version on a phone whose KetChi is in use.
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+        }
     }
     buildFeatures {
         buildConfig = true
@@ -51,8 +62,15 @@ android {
             include("arm64-v8a", "armeabi-v7a")
         }
     }
-    // Packed libraries make a much smaller download. Android unpacks them when it installs the app.
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        // Packed libraries would be a smaller download, but Android keeps an unpacked copy too: a third more space
+        // on phones that are often full.
+        jniLibs {
+            useLegacyPackaging = false
+            excludes += listOf("**/libiroh.so", "**/libiroh_relay.so") // by-products; libketchi_android.so has both inside
+        }
+        resources { excludes += listOf("kotlin/**", "META-INF/*.version", "DebugProbesKt.bin") }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -82,11 +100,16 @@ val buildRust by tasks.registering(Exec::class) {
     // Otherwise the app would contain the name of whoever built it, in the paths Rust notes for errors.
     val home = System.getProperty("user.home")
     environment("CARGO_ENCODED_RUSTFLAGS", "--remap-path-prefix=$home=~\u001f--remap-path-prefix=$rootDir=ketchi")
+    // -Pquick: only for newer phones and less optimised, to try something. release.sh never uses it.
+    val quick = project.hasProperty("quick")
+    // cargo-ndk keeps a library that is newer than its own, so a quick one would end up in a release.
+    doFirst { fileTree("src/main/jniLibs") { include("**/libketchi_android.so") }.forEach { it.delete() } }
     // Android Studio doesn't always have cargo on its PATH.
     commandLine(
         "$home/.cargo/bin/cargo", "ndk",
-        "-t", "arm64-v8a", "-t", "armeabi-v7a", "-P", "30", "-o", "../app/src/main/jniLibs",
-        "build", "--release", "--locked", "-p", "ketchi-android",
+        *(if (quick) arrayOf("-t", "arm64-v8a") else arrayOf("-t", "arm64-v8a", "-t", "armeabi-v7a")),
+        "-P", "30", "-o", "../app/src/main/jniLibs",
+        "build", "--profile", if (quick) "quick" else "release", "--locked", "-p", "ketchi-android",
     )
 }
 tasks.named("preBuild") { dependsOn(buildRust) }

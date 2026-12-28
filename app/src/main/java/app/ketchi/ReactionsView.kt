@@ -38,6 +38,8 @@ class ReactionsView(context: Context, attrs: AttributeSet) : View(context, attrs
         val sway: Float,
         val turn: Float,
         val startsAt: Long,
+        /** How far it goes to the left (less than 0) or right on its way up. */
+        val out: Float = 0f,
     )
 
     private class Callout(val words: String, val color: Int, val x: Float, val y: Float, val startsAt: Long)
@@ -49,13 +51,43 @@ class ReactionsView(context: Context, attrs: AttributeSet) : View(context, attrs
     private val bubble = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pill = RectF()
 
+    /**
+     * Without a call: up from the middle of the bottom, and out to the far left and right like a fountain. The
+     * words, such as "Love you", belong to the partner's picture, so there are none here.
+     */
+    fun fanOut(reaction: Reaction) {
+        if (pieces.size > MOST_PIECES || width == 0) return
+        val now = SystemClock.uptimeMillis()
+        val bubbles = reaction == Reaction.BUBBLES
+        val picture = reaction.picture?.let(context::getDrawable)?.mutate()
+        val count = (if (bubbles) 28 else 18) / if (Strength.goEasy(context)) 2 else 1
+        val farthest = width / 2 - 28 * dp
+        repeat(count) { index ->
+            // Most go far, a few stay nearer, so it opens like a fan.
+            val far = 1 - Random.nextFloat() * Random.nextFloat() * 0.75f
+            pieces += Piece(
+                sign = reaction.sign,
+                picture = picture,
+                x = width / 2f + (Random.nextFloat() - 0.5f) * 24 * dp,
+                y = height - 6 * dp,
+                size = (if (bubbles) 8 + Random.nextInt(18) else 20 + Random.nextInt(16)) * dp,
+                rise = height * (0.5f + Random.nextFloat() * 0.5f),
+                sway = (4 + Random.nextInt(8)) * dp,
+                turn = Random.nextFloat() * 2 * PI.toFloat(),
+                startsAt = now + index * 45L,
+                out = farthest * far * if (index % 2 == 0) -1 else 1,
+            )
+        }
+        invalidate()
+    }
+
     /** Plays [reaction] around [area], which is where the call is on the screen. */
     fun play(reaction: Reaction, area: RectF) {
         if (pieces.size > MOST_PIECES || width == 0) return // someone is having a lot of fun
         val now = SystemClock.uptimeMillis()
         val bubbles = reaction == Reaction.BUBBLES
         val picture = reaction.picture?.let(context::getDrawable)?.mutate()
-        val count = if (bubbles) 14 else 8
+        val count = (if (bubbles) 14 else 8) / if (Strength.goEasy(context)) 2 else 1
         repeat(count) { index ->
             // Mostly at the sides, so the face stays visible.
             val side = if (index % 2 == 0) Random.nextFloat() * 0.3f else 0.7f + Random.nextFloat() * 0.3f
@@ -71,16 +103,14 @@ class ReactionsView(context: Context, attrs: AttributeSet) : View(context, attrs
                 startsAt = now + index * 90L,
             )
         }
-        if (reaction.callout != null) {
-            callouts += Callout(
-                context.getString(reaction.callout),
-                context.getColor(if (reaction == Reaction.LOVE) R.color.heart else R.color.pink),
-                area.centerX().coerceIn(60 * dp, width - 60 * dp),
-                (area.top - 6 * dp).coerceAtLeast(40 * dp),
-                now + 150,
-            )
-        }
+        callOut(reaction, area.centerX(), area.top - 6 * dp, now + 150)
         invalidate()
+    }
+
+    private fun callOut(reaction: Reaction, x: Float, y: Float, at: Long) {
+        val words = context.getString(reaction.callout ?: return)
+        val color = context.getColor(if (reaction == Reaction.LOVE) R.color.heart else R.color.pink)
+        callouts += Callout(words, color, x.coerceIn(60 * dp, width - 60 * dp), y.coerceAtLeast(40 * dp), at)
     }
 
     fun clear() {
@@ -100,8 +130,10 @@ class ReactionsView(context: Context, attrs: AttributeSet) : View(context, attrs
             if (part < 0) continue
             val alpha = fade(part)
             val way = if (moves) 1 - (1 - part) * (1 - part) else 0.4f
-            val x = piece.x + if (moves) sin(piece.turn + part * 5) * piece.sway else 0f
-            val y = piece.y - piece.rise * way
+            val sway = if (moves) sin(piece.turn + part * 5) * piece.sway * (if (piece.out != 0f) minOf(1f, part * 4) else 1f) else 0f
+            val x = piece.x + piece.out * way + sway
+            // Those that fan out go to the side first and then up, so the middle of the picture stays free.
+            val y = piece.y - piece.rise * if (piece.out != 0f && moves) part * (0.45f + 0.55f * part) else way
             if (piece.picture != null) {
                 val half = (piece.size / 2).toInt()
                 piece.picture.setBounds(x.toInt() - half, y.toInt() - half, x.toInt() + half, y.toInt() + half)
@@ -156,6 +188,6 @@ class ReactionsView(context: Context, attrs: AttributeSet) : View(context, attrs
     private companion object {
         const val PIECE_MS = 2_400L
         const val CALLOUT_MS = 2_200L
-        const val MOST_PIECES = 45
+        const val MOST_PIECES = 60
     }
 }

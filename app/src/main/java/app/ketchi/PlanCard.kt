@@ -7,6 +7,8 @@ import android.content.Intent
 import android.provider.CalendarContract
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import android.content.res.ColorStateList
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -28,6 +30,17 @@ class PlanCard(
     private var plan: Plan? = null
     private var newDate: Long? = null
     val partnerMovie get() = plan?.partnerMovie
+
+    /** They use a browser, so a movie can't go from one to the other. */
+    val partnerIsWeb get() = plan?.partnerIsWeb == true
+
+    /** They have KetChi open. */
+    var partnerOnline = false
+        private set
+
+    /** They are in the movie already. */
+    var partnerWaits = false
+        private set
 
     /** The next movie date. One from this morning or before is over. */
     private val date get() = plan?.date?.takeIf { it > System.currentTimeMillis() - OVER_AFTER_MS }
@@ -80,6 +93,7 @@ class PlanCard(
     private fun show(result: PlanResult?) {
         plan = (result as? PlanResult.Known)?.plan ?: plan.takeIf { result is PlanResult.Offline }
         val plan = plan
+        if (result is PlanResult.Known) DateWidget.keep(activity, date)
         val date = date?.let { describe(it, plan?.partnerZone) + "\n" + countdown(it) }
         ui.date.visibility = if (plan == null) View.GONE else View.VISIBLE
         ui.date.showRow(activity.getString(R.string.row_date), date ?: activity.getString(R.string.row_date_none))
@@ -97,7 +111,9 @@ class PlanCard(
 
     /** Both phones show this, so each knows when the other one is there. */
     private fun showPartner(plan: Plan?) {
-        ui.partner.visibility = if (plan?.partnerZone == null) View.GONE else View.VISIBLE
+        Motion.show(ui.partner, plan?.partnerZone != null)
+        partnerOnline = plan?.online == true
+        dressPartner(plan?.watching == true)
         if (plan == null) return
         ui.partner.setText(
             when {
@@ -106,8 +122,24 @@ class PlanCard(
                 else -> R.string.partner_offline
             },
         )
+        if (partnerWaits) {
+            // A soft heartbeat.
+            ui.partner.animate().scaleX(1.05f).scaleY(1.05f).setDuration(260)
+                .withEndAction { ui.partner.animate().scaleX(1f).scaleY(1f).setDuration(420) }
+        }
         ui.partner.alpha = if (plan.online) 1f else 0.7f
         ui.partner.setCompoundDrawablesRelativeWithIntrinsicBounds(if (plan.online) R.drawable.heart_small else 0, 0, 0, 0)
+    }
+
+    /** Large and blue while they wait for us. */
+    private fun dressPartner(waits: Boolean) {
+        if (waits == partnerWaits) return
+        partnerWaits = waits
+        ui.partner.setBackgroundResource(if (waits) R.drawable.partner_waiting else R.drawable.partner_pill)
+        ui.partner.setTextColor(activity.getColor(if (waits) R.color.on_pastel else R.color.text))
+        ui.partner.textSize = if (waits) 17f else 14f
+        ui.partner.compoundDrawableTintList = if (waits) ColorStateList.valueOf(activity.getColor(R.color.on_pastel)) else null
+        if (waits) ui.partner.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
 
     /** "Up.mkv, 1:36:12", as the partner has it. */

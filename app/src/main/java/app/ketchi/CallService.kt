@@ -32,7 +32,10 @@ class CallService : Service() {
             .setOngoing(true)
             .build()
         try {
-            ServiceCompat.startForeground(this, 1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            val screen = intent?.getBooleanExtra(SCREEN, false) == true
+            val screenType = if (screen) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+            ServiceCompat.startForeground(this, 1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or screenType)
+            coversScreen = screen
         } catch (e: RuntimeException) {
             // Not allowed right now, for example from the background. The call itself goes on.
             Log.w("KetChiCall", "the call can't go on in the background", e)
@@ -44,16 +47,24 @@ class CallService : Service() {
     companion object {
         private const val CHANNEL = "call"
 
-        fun start(context: Context) {
+        private const val SCREEN = "screen"
+
+        /** Android only lets us share the screen while the service says so. */
+        @Volatile
+        var coversScreen = false
+            private set
+
+        fun start(context: Context, screen: Boolean = false) {
             try {
                 // Not startForegroundService: Android stops the app if such a service ends at once.
-                context.startService(Intent(context, CallService::class.java))
+                context.startService(Intent(context, CallService::class.java).putExtra(SCREEN, screen))
             } catch (e: IllegalStateException) {
                 Log.w("KetChiCall", "the call can't go on in the background", e)
             }
         }
 
         fun stop(context: Context) {
+            coversScreen = false
             context.stopService(Intent(context, CallService::class.java))
         }
     }

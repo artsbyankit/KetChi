@@ -46,14 +46,16 @@ private class Lettering(private val look: SubtitleLook) {
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = look.font }
     private val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.box }
 
-    fun draw(canvas: Canvas, words: CharSequence, size: Float, width: Int, bottom: Float) {
+    /** Returns how tall it is. */
+    fun draw(canvas: Canvas, words: CharSequence, size: Float, width: Int, bottom: Float): Int {
         paint.textSize = size
         val room = (width * 0.8f).toInt()
-        if (room <= 0) return
+        if (room <= 0) return 0
         val lines = StaticLayout.Builder.obtain(words, 0, words.length, paint, room)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED)
             .setLineSpacing(0f, 1.08f)
+                .setUseLineSpacingFromFallbacks(true)
             .build()
         canvas.save()
         canvas.translate((width - room) / 2f, bottom - lines.height)
@@ -76,6 +78,7 @@ private class Lettering(private val look: SubtitleLook) {
         paint.color = look.text
         lines.draw(canvas)
         canvas.restore()
+        return lines.height
     }
 }
 
@@ -85,6 +88,14 @@ class SubtitlesView(context: Context, attrs: AttributeSet) : View(context, attrs
     private var lettering = Lettering(SubtitleLook.SOFT)
     private var size = SubtitleSize.MEDIUM
     private var words: CharSequence = ""
+
+    /** Another language, from [SecondSubtitles]. */
+    var second: String = ""
+        set(value) {
+            if (value == field) return
+            field = value
+            invalidate()
+        }
 
     fun dress(look: SubtitleLook, size: SubtitleSize) {
         lettering = Lettering(look)
@@ -118,7 +129,11 @@ class SubtitlesView(context: Context, attrs: AttributeSet) : View(context, attrs
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (words.isNotBlank()) lettering.draw(canvas, words, height * size.height, width, height * 0.92f)
+        var bottom = height * 0.93f
+        val tall = height * size.height
+        // The second language is smaller and below, so the eye finds the first one where it always is.
+        if (second.isNotBlank()) bottom -= lettering.draw(canvas, second, tall * 0.8f, width, bottom) + tall * 0.55f
+        if (words.isNotBlank()) lettering.draw(canvas, words, tall, width, bottom)
     }
 
     companion object {

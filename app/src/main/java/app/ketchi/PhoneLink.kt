@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import java.io.File
 import org.json.JSONObject
 
 /** Where the two phones are with each other. The names match `State` in rust/link. */
@@ -27,8 +28,8 @@ enum class Reach { OFFLINE, HELPER, DIRECT }
  * The direct, encrypted connection between the two phones. The pairing is a file in KetChi's own
  * storage, so updates and restarts keep it. There is one for as long as the app runs.
  */
-class PhoneLink private constructor(context: Context) {
-    private val handle = Native.startLink(context, context.filesDir.path)
+class PhoneLink private constructor(context: Context, folder: File) {
+    private val handle = Native.startLink(context, folder.path)
 
     init {
         val network = context.getSystemService(ConnectivityManager::class.java)
@@ -59,6 +60,8 @@ class PhoneLink private constructor(context: Context) {
     }
 
     fun invite() = act(INVITE)
+    /** Shows a different code; the old one no longer works. */
+    fun newCode() = act(NEW_CODE)
     fun join(code: String) = act(JOIN, code)
     fun answer(yes: Boolean) = act(if (yes) YES else NO)
     fun cancel() = act(CANCEL)
@@ -79,12 +82,24 @@ class PhoneLink private constructor(context: Context) {
         private const val CANCEL = 4
         private const val FORGET = 5
         private const val NETWORK_CHANGED = 6
+        private const val NEW_CODE = 7
 
         @Volatile
         private var only: PhoneLink? = null
 
         fun of(context: Context): PhoneLink = only ?: synchronized(this) {
-            only ?: PhoneLink(context.applicationContext).also { only = it }
+            only ?: PhoneLink(context.applicationContext, context.filesDir).also { only = it }
         }
+
+        @Volatile
+        private var tv: PhoneLink? = null
+
+        /** To our own TV. It has its own file, so a TV can never take the partner's place. */
+        fun ofTv(context: Context): PhoneLink = tv ?: synchronized(this) {
+            tv ?: PhoneLink(context.applicationContext, File(context.filesDir, "tv").apply(File::mkdirs)).also { tv = it }
+        }
+
+        /** Whether there ever was a TV. Without one, nothing has to run for it. */
+        fun knowsTv(context: Context) = File(context.filesDir, "tv/link.json").exists()
     }
 }

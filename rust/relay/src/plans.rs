@@ -104,7 +104,12 @@ fn tidy(plans: &mut HashMap<String, Entry>) {
 pub async fn update(
     State(plans): State<Arc<Plans>>,
     extract::Path((code, id)): extract::Path<(String, String)>,
-    Json(PlanUpdate { me, date, watching }): Json<PlanUpdate>,
+    Json(PlanUpdate {
+        me,
+        date,
+        watching,
+        peek,
+    }): Json<PlanUpdate>,
 ) -> Result<Json<Plan>, Failure> {
     check_address(&code, &id)?;
     if date.is_some_and(|date| !(0..=now() + 10 * 365 * 24 * 60 * 60 * 1000).contains(&date)) {
@@ -124,11 +129,13 @@ pub async fn update(
         plan.date = Some(date).filter(|date| *date > 0);
         changed = true;
     }
-    if plan.people.get(&id) != Some(&me) {
+    if !peek && plan.people.get(&id) != Some(&me) {
         plan.people.insert(id.clone(), me);
         changed = true;
     }
-    plan.seen.insert(id.clone(), (now(), watching));
+    if !peek {
+        plan.seen.insert(id.clone(), (now(), watching));
+    }
     let partner = plan.people.iter().find(|(key, _)| **key != id);
     let seen = partner.and_then(|(key, _)| plan.seen.get(key));
     let seen = seen.filter(|(at, _)| now() - at < ONLINE_MS);

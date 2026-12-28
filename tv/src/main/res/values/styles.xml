@@ -1,0 +1,11 @@
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/sky</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorAccent">@color/heart</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <!-- KetChi draws its own focus. -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>

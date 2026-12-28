@@ -1,11 +1,10 @@
+<!-- One blink. Between two of them nothing moves, so the phone has nothing to paint. -->
 <objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="4000"
-    android:interpolator="@android:interpolator/linear"
-    android:repeatCount="infinite">
+    android:duration="260"
+    android:interpolator="@android:interpolator/fast_out_slow_in">
     <propertyValuesHolder android:propertyName="scaleY">
         <keyframe android:fraction="0" android:value="1" />
-        <keyframe android:fraction="0.94" android:value="1" />
-        <keyframe android:fraction="0.97" android:value="0.1" />
+        <keyframe android:fraction="0.45" android:value="0.1" />
         <keyframe android:fraction="1" android:value="1" />
     </propertyValuesHolder>
 </objectAnimator>

@@ -81,3 +81,25 @@ Found while testing. A bug counts as fixed only once the check that found it pas
 | 75 | If the connection couldn't start once, it stayed off until KetChi was restarted | Fixed | From the code |
 | 76 | Moving to a new phone copied the pairing key and messages | Fixed | From the code |
 | 77 | After a movie was deleted, KetChi could choose another video that got its address in Android | Fixed | On the phone |
+| 78 | Packing the libraries made KetChi take 119 MB once installed instead of 85 | Fixed | From the file |
+| 79 | Messages could get lost or arrive twice around a dropped connection | Fixed: each one gets a receipt | From the code |
+| 80 | After the hosting phone restarted KetChi, the other one needed up to 32 seconds to notice | Fixed, now 3.5 seconds | Two pretend phones |
+| 81 | The subtitle button was off when no subtitles were found, so none could be chosen | Fixed | From the code |
+| 82 | The player preferred subtitles inside the movie to the file someone chose | Fixed | From the code |
+| 83 | A failed copy of subtitles on a full phone deleted the old ones | Fixed | From the code |
+| 84 | An old copied code made it impossible to type another one | Fixed | From the code |
+| 85 | "Make room" could delete another video that had got the same number | Fixed | From the code |
+| 86 | The shrunk build left out a part that video calls need, so every call crashed | Fixed | On the phone |
+| 87 | Messages stopped arriving after KetChi had opened its screen twice | Fixed | On the phone |
+| 88 | A movie could land on the shared list twice | Fixed | On the phone |
+| 89 | The sky on the first screen kept moving behind other pages and used battery | Fixed | On the phone |
+| 90 | Calls always filmed in 1080p with 60 pictures a second, even for the small window | Fixed | Measured on the phone |
+| 91 | For a movie on the phone itself, the player kept up to 140 MB ready | Fixed: 32 MB | Measured on the phone |
+| 92 | A check ran ten times a second even without a movie | Fixed | From the code |
+| 93 | Screen sharing sent 74 pictures a second instead of 24 | Fixed | On the phone |
+| 94 | Voice typing said "Microphone in use" during a call | Fixed | On the phone |
+| 95 | The bunny's blink repainted the first screen 120 times a second | Fixed: a quarter of the power | Measured on the phone |
+| 96 | A download that broke off ended at the first hole | Fixed: KetChi steps over it and tells how much is missing | On the phone |
+| 97 | After a lost network the two devices could be up to a second apart | Fixed: 0.1 seconds | Measured on the phone |
+| 98 | Without a network of its own, the phone said the partner was gone | Fixed | From the code |
+| 99 | Right after someone left the movie, the partner could still read "Watching together" | Fixed | Two pretend phones |

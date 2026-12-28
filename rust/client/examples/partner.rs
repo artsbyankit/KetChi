@@ -19,7 +19,10 @@ fn main() {
     let [relay, code, length] = args.as_slice() else {
         panic!("usage: partner <relay address> <party code> <movie length in ms>");
     };
-    let party = Party::join(relay, code, "00000000-0000-4000-8000-00000000000f");
+    // Two of these can watch together if one gets another ID.
+    let id = std::env::var("KETCHI_ID")
+        .unwrap_or_else(|_| "00000000-0000-4000-8000-00000000000f".to_owned());
+    let party = Party::join(relay, code, &id);
     party.opened(length.parse().expect("length must be a number"), 0);
 
     let (lines, typed) = channel();

@@ -1,0 +1,5 @@
+<!-- Black in the dark look and white in the light one, like the app's icon. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:radius="56dp" />
+    <solid android:color="@color/logo_back" />
+</shape>

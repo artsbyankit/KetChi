@@ -6,3 +6,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "KetChi"
 include(":app")
+include(":tv")

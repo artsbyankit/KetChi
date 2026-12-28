@@ -1,0 +1,7 @@
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="240dp"
+    android:layout_height="240dp"
+    android:layout_gravity="center_horizontal"
+    android:layout_marginVertical="16dp"
+    android:background="@drawable/qr_back"
+    android:contentDescription="@string/pair_qr" />

@@ -4,7 +4,7 @@ KetChi has no accounts, ads or tracking. Whoever makes KetChi receives nothing f
 
 ## What stays on your phones
 
-- **Messages, movie dates and the connection to your partner** are in KetChi's own storage on both phones. Updates keep
+- **Messages, voice messages, your shared list, movie dates and the connection to your partner** are in KetChi's own storage on both phones. Updates keep
   them. Uninstalling KetChi or clearing its data deletes them from that phone. Android's cloud backup leaves them out, and so does
   moving to a new phone: connect again there with a new code.
 - **Photos you take during a call** are in the album KetChi on the phone of whoever took them. If a photo app on that phone
@@ -14,7 +14,11 @@ KetChi has no accounts, ads or tracking. Whoever makes KetChi receives nothing f
 ## What your partner's phone gets
 
 Your time zone, the date you plan, the name, length and size of your movie with a fingerprint to compare the files, whether
-you have KetChi open, your messages and subtitles, and the call. If you agree, also the movie itself.
+you have KetChi open, your messages, voice messages, shared list, drawings and subtitles, and the call. If their
+phone doesn't have the movie you are watching, it gets that too, without asking you, also over mobile data. Their phone keeps
+the movie if it has enough room. If you share your screen, they see everything on it until you stop, notifications too. All of it is
+encrypted on the way. The connection between the phones uses keys that a future quantum computer couldn't break either;
+the picture and sound of a call use the encryption that is usual for video calls.
 
 ## What others can see
 
@@ -22,6 +26,8 @@ you have KetChi open, your messages and subtitles, and the call. If you agree, a
   number 0. These see both phones' internet addresses. If a direct connection isn't possible, they also pass on your data,
   encrypted, so they can't read it.
 - **To start a call,** each phone asks a Cloudflare server (`stun.cloudflare.com`) for its own internet address.
+- **To see whether there is a newer KetChi,** the app asks GitHub once a day. GitHub sees your internet address, as with any
+  website. Nothing about you or your movies is sent.
 - **Your partner's phone** and your internet providers can see that the two phones are connected, as with any call.
 
 If someone gives you the address of a KetChi server to use instead of pairing, whoever runs it can read your messages and
@@ -31,4 +37,7 @@ dates. Pairing doesn't use such a server.
 
 - **All files:** to find movies and subtitles by itself, and to delete a finished movie if you say so. You can refuse and
   pick files yourself.
-- **Camera and microphone:** only for calls.
+- **Camera and microphone:** the camera only for calls, the microphone for calls and while you record a voice message.
+- **Your screen:** only when you share it in a call. Android asks you every time.
+- **Notifications:** to say that your partner is waiting. For that, KetChi asks your partner's phone about every 15 minutes
+  while it is closed. No server of ours is involved.

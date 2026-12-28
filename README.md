@@ -3,7 +3,7 @@
 <h1 align="center">KetChi</h1>
 
 <p align="center">
-  Movie night for two, however far apart you are.<br>
+  Movie night for two bunnies, however far apart you are. 🐰💙<br>
   Watch the same movie at the same second, and see each other while you do.<br>
   Free, open source, no ads, no accounts.
 </p>
@@ -12,6 +12,7 @@
 
 <p align="center">
   For phones with Android 11 or newer ·
+  <a href="https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi-TV.apk">For Android TV</a> ·
   <a href="CHANGELOG.md">What changed</a> ·
   <a href="PRIVACY.md">Privacy</a> ·
   <a href="docs/DEVELOPING.md">Work on KetChi</a>
@@ -21,29 +22,45 @@
   <img src="docs/pictures/start.png" height="420" alt="The first screen: You're both ready">
   <img src="docs/pictures/pairing.png" height="420" alt="Three pictures to compare before connecting">
 </p>
-<p align="center"><img src="docs/pictures/movie.png" width="700" alt="A movie with the partner's video softly beside it, played by a drawn rabbit in this test"></p>
+<p align="center"><img src="docs/pictures/movie.png" width="700" alt="A movie with your bunny's video softly beside it, played by a drawn rabbit in this test"></p>
 <p align="center"><img src="docs/pictures/hearts.png" width="700" alt="Sky blue hearts floating over the movie, with a pinned message: Wait for me"></p>
 
-**This is an early version.** It has been tested on one phone, a Pixel 9a, with a computer playing the partner. It hasn't
-been tried between two phones yet. If something goes wrong, please [say so](https://github.com/artsbyankit/KetChi/issues).
+**This is an early version.** It has been tested on a Pixel 9a and a Xiaomi TV, mostly with a computer playing
+the second bunny. If something goes wrong, please [say so](https://github.com/artsbyankit/KetChi/issues).
+
+## Made for long-distance couples
+
+Whenever you want to spend some time together, don't let the distance get in the way. Pick a movie, and you both see it at the
+same second. And if you're both busy, watch a little tonight and hop back in together another day.
 
 ## What it does
 
 - **Together to the second.** Play, pause or skip, and it happens on both phones.
-- **You see each other.** A video call sits softly beside the movie instead of covering it. Double-tap it to keep a photo
+- **You see each other, nose to nose.** A video call sits softly beside the movie instead of covering it. Double-tap it to keep a photo
   of you both.
 - **Your own files, full quality.** You each play your own copy. If only one of you has the movie, the other can watch it
   from that phone.
-- **Say something without talking.** Send short messages, hearts and other reactions, or pin "Wait for me" to the screen.
+- **Chat any time.** Messages, voice messages and hearts, during the movie or without one. Pin "Wait for me" to the screen.
+- **Point at it.** Draw on the movie with a finger, and your bunny sees it. In a call you can also share your screen.
+- **Somebody has to go?** **Hop back in** brings you back to where you stopped, even days later. You can also start alone, and your
+  bunny lands where you are.
+- **On your TV, too.** Connect KetChi on an Android TV with a code. Your phone becomes the remote, and your bunny stays in step.
+- **Damaged or incomplete movies.** KetChi steps over the broken part and tells you how much it skipped. Your file isn't changed.
+- **Sleepy bunny?** KetChi asks after a while whether you're still watching, and pauses if nobody answers.
+- **Plan the next cuddle.** Keep a shared list of movies, and start them with a 3-2-1 on both phones.
+- **Use other apps meanwhile.** The movie goes on in a small window, or side by side in split screen.
 - **Plan a movie date.** Pick a time, and each of you sees it in your own time zone.
-- **Subtitles for both.** They go to your partner too, in four looks and three sizes.
+- **Only one of you has the movie?** The other starts watching at once, and the movie is kept on their phone meanwhile. If
+  there isn't enough room, it only streams. **Settings > Make room on this phone** shows the biggest videos.
+- **Subtitles for both.** Two languages at once if you like. They go to your bunny too, in four looks and three sizes.
 
 ## Start
 
 1. Both of you [download KetChi](https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi.apk) and open the
    file. Android asks whether your browser may install apps; allow it. Use Chrome, not the browser inside a chat app.
-2. One of you chooses a movie, then taps **Send invitation** and **Show my code**.
-3. The other opens **Settings > Your partner**, taps **Type their code** and types it.
+2. One of you chooses a movie, then taps **Connect with your bunny**, **Show my code** and **Send it with a download link**.
+3. The other copies that message, opens KetChi and taps **Connect with your bunny**, then **Type their code**. KetChi
+   finds the code by itself.
 4. Both phones show three little pictures. If they're the same, tap **Yes, connect us**. You only do this once.
 5. Tap **Start watching**.
 
@@ -69,7 +86,7 @@ send is kept in a cloud. Free public servers help the phones find each other, an
 - Both of you need KetChi open for messages and dates to arrive.
 - Some networks don't allow a direct connection. KetChi then uses a slower helper, still encrypted. It's too slow for
   streaming, so download the movie on both phones. Video calls may not connect on such networks.
-- Use headphones during a call, or your partner hears the movie twice.
+- Use headphones during a call, or your bunny hears the movie twice.
 - There's no smaller version of a streamed movie yet, so big files need a fast connection.
 
 ## Check your download

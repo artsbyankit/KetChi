@@ -2,16 +2,22 @@ package app.ketchi
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
+import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import java.security.SecureRandom
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioSource
@@ -34,13 +40,13 @@ import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
+import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
-import java.security.SecureRandom
 
 enum class CallState { NONE, CALLING, RINGING, CONNECTING, ON, RECONNECTING }
 
@@ -91,6 +97,34 @@ class Call(
     private val sound = context.getSystemService(AudioManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private var line: Line? = null
+    private val goEasy = Strength.goEasy(context)
+
+    /** How large the partner's picture is on a screen, and so what is worth sending. */
+    enum class View { HIDDEN, SOFT, FULL }
+
+    /** The most a picture should have: its short side, and how many a second. */
+    private class Size(val height: Int, val fps: Int) {
+        fun within(other: Size) = Size(minOf(height, other.height), minOf(fps, other.fps))
+    }
+
+    private fun sizeFor(view: View) = when (view) {
+        View.HIDDEN -> Size(180, 8)
+        View.SOFT -> if (goEasy) Size(540, 20) else Size(720, 30)
+        View.FULL -> if (goEasy) Size(720, 30) else Size(1080, 60)
+    }
+
+    /** What the partner's phone asked for. A KetChi before 0.1.5 doesn't ask. */
+    private var wanted: Size? = null
+
+    /** How we show the partner right now. Their phone then doesn't film and send more than that. */
+    var view = View.SOFT
+        set(value) {
+            if (field == value) return
+            field = value
+            if (line != null) sayWanted()
+        }
+
+    private fun sayWanted() = sizeFor(view).let { send("size") { put("height", it.height).put("fps", it.fps) } }
 
     /** If both call at the same moment, the higher number goes first. */
     private val number = SecureRandom().nextInt()
@@ -117,7 +151,9 @@ class Call(
     fun close() {
         line?.close()
         line = null
+        wanted = null
         seesPartner = false
+        partnerShares = false
         microphoneOn = true
         cameraOn = true
         state = CallState.NONE
@@ -143,9 +179,24 @@ class Call(
         }
     }
 
+    /** The keyboard is open in our messages. If it starts to listen, for voice typing, it may have the microphone. */
+    var writing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            line?.keyboardOpened(value)
+        }
+
+    /** Letters arrived, from keys or from a voice. */
+    fun wrote() = line?.wroteSomething()
+
+    /** The keyboard has the microphone now, so the partner doesn't hear us. */
+    var onDictating = { _: Int -> }
+
     fun switchMicrophone() {
         microphoneOn = !microphoneOn
         line?.microphone?.setEnabled(microphoneOn)
+        line?.holdMicrophone()
         changed()
     }
 
@@ -186,7 +237,25 @@ class Call(
         }
     })
 
-    val canTurnCamera get() = cameraOn && line?.camera != null
+    val canTurnCamera get() = cameraOn && !sharesScreen && line?.camera != null
+
+    /** The partner sees this phone's screen instead of the camera. */
+    val sharesScreen get() = line?.sharesScreen == true
+
+    /** We see theirs. */
+    var partnerShares = false
+        private set
+
+    /** [allowed] is Android's answer after the viewer agreed. A service for it has to run already. */
+    fun shareScreen(allowed: Intent) {
+        if (line?.shareScreen(allowed) == false) onProblem(R.string.screen_failed)
+        changed()
+    }
+
+    fun stopScreen() {
+        line?.stopScreen()
+        changed()
+    }
 
     /** Android doesn't let an app film from the background. */
     fun pauseCamera(pause: Boolean) {
@@ -203,6 +272,31 @@ class Call(
     var onAway = { _: Boolean -> }
 
     fun showFaces() = send("faces")
+
+    /** Both phones count down together before the movie starts. */
+    fun count(on: Boolean) = send("count") { put("on", on) }
+
+    var onCount = { _: Boolean -> }
+
+    /** Points of a line on the movie, as parts of its width and height. */
+    fun draw(points: List<Float>, ends: Boolean) =
+        send("draw") { put("points", JSONArray(points.map { (it * 1_000).roundToInt() })).put("ends", ends) }
+
+    var onDrawing = { _: List<Float>, _: Boolean -> }
+
+    /** The movie paused, as nobody seems to be awake here. */
+    fun sayAsleep(at: Long) = send("asleep") { put("at", at) }
+
+    var onAsleep = { _: Long -> }
+
+    /** We are writing something. */
+    fun sayTyping() = send("typing")
+
+    var onTyping = {}
+
+    var onHello = {}
+    var onChat = { _: String, _: String, _: String -> }
+    var onReceipt = { _: String -> }
 
     fun react(reaction: Reaction) = send("react") { put("what", reaction.name) }
 
@@ -238,12 +332,24 @@ class Call(
             )
             "again" -> line?.connectAgain()
             "react" -> Reaction.entries.find { it.name == message.getString("what") }?.let(onReaction)
+            "typing" -> onTyping()
+            "asleep" -> onAsleep(message.getLong("at"))
+            "size" -> {
+                wanted = Size(message.getInt("height").coerceIn(180, 1080), message.getInt("fps").coerceIn(5, 60))
+                line?.fit()
+            }
+            "draw" -> {
+                val points = message.getJSONArray("points")
+                onDrawing(List(minOf(points.length(), 400)) { points.getInt(it) / 1_000f }, message.getBoolean("ends"))
+            }
+            "count" -> onCount(message.getBoolean("on"))
             "away" -> onAway(message.getBoolean("on"))
             "chapters" -> onChapters(message.getString("list"))
             "faces" -> if (state == CallState.ON) onFaces()
             "moment" -> if (state == CallState.ON) photographed()
             "camera" -> {
                 seesPartner = message.getBoolean("on")
+                partnerShares = seesPartner && message.optBoolean("screen")
                 changed()
             }
         }
@@ -294,8 +400,53 @@ class Call(
         private var cameraTrack: VideoTrack? = null
         private var cameraSender: RtpSender? = null
         private var filming = false
+
+        /** Android lets only one app hear something during a call, and gives all others silence. */
+        private var lent = false
+        private val listeners = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(now: List<AudioRecordingConfiguration>) = shareMicrophone(now)
+        }
+
+        fun shareMicrophone(now: List<AudioRecordingConfiguration> = sound.activeRecordingConfigurations) {
+            val others = now.any { it.clientAudioSource in DICTATION }
+            val time = SystemClock.elapsedRealtime()
+            if (writing && others) {
+                // Keyboards give up at once when the microphone is taken, so the next try has to find it free.
+                if (!listening && microphoneOn) onDictating(if (lent) R.string.dictating else R.string.dictating_again)
+                lentUntil = time + LENT_MS
+                if (!dictates.getBoolean(DICTATES, false)) dictates.edit().putBoolean(DICTATES, true).apply()
+            }
+            listening = others
+            val lend = writing && (others || time < lentUntil)
+            if (closed || lend == lent) return
+            lent = lend
+            holdMicrophone()
+        }
+
+        /** Muted, we let go of it completely, so other apps can use it. */
+        fun holdMicrophone() = connection.setAudioRecording(microphoneOn && !lent)
+
+        private var listening = false
+        private var lentUntil = 0L
+        private val dictates = context.getSharedPreferences("ketchi", Context.MODE_PRIVATE)
+
+        /** Whoever dictates now and then finds the microphone free as soon as the keyboard is there. */
+        fun keyboardOpened(open: Boolean) {
+            lentUntil = if (open && dictates.getBoolean(DICTATES, false)) SystemClock.elapsedRealtime() + LENT_MS else 0
+            shareMicrophone()
+        }
+
+        /** They use the keys, or have finished a sentence. A moment later we take the microphone back. */
+        fun wroteSomething() {
+            if (lent && !listening) lentUntil = minOf(lentUntil, SystemClock.elapsedRealtime() + LAST_WORDS_MS)
+        }
         private val chooser = Native.qualityChooser()
         private var quality = emptyList<Int>()
+        private var measured: List<Int>? = null
+        private var warm = false
+
+        /** What the camera itself delivers. Filming large pictures only to shrink them is hard work. */
+        private var filmed = Size(720, if (goEasy) 20 else 30)
 
         /** Candidates that arrived before the description they belong to. */
         private var early: MutableList<IceCandidate>? = mutableListOf()
@@ -305,6 +456,7 @@ class Call(
         private val check = object : Runnable {
             override fun run() {
                 connection.getStats { report -> onMain { chooseQuality(report) } }
+                shareMicrophone()
                 if (lostAt > 0 && SystemClock.elapsedRealtime() - lostAt > GIVE_UP_MS) {
                     end()
                     return onProblem(R.string.call_lost)
@@ -341,6 +493,7 @@ class Call(
             preferHardwareCodec()
             main.postDelayed(check, CHECK_MS)
             routeVoice()
+            sound.registerAudioRecordingCallback(listeners, main)
         }
 
         private fun iceServers(): List<PeerConnection.IceServer> {
@@ -389,10 +542,65 @@ class Call(
             connection.transceivers.filter { it.mediaType == video }.forEach { it.setCodecPreferences(codecs) }
         }
 
+        // Replaces the camera in the same place, so nothing has to be agreed on again.
+        private var screen: ScreenCapturerAndroid? = null
+        private var screenHelper: SurfaceTextureHelper? = null
+        private var screenSource: VideoSource? = null
+        private var screenTrack: VideoTrack? = null
+        val sharesScreen get() = screen != null
+
+        fun shareScreen(allowed: Intent): Boolean {
+            val sender = cameraSender ?: return false
+            if (screen != null) return true
+            val capturer = ScreenCapturerAndroid(allowed, object : MediaProjection.Callback() {
+                override fun onStop() = onMain(::stopScreen) // from Android's own sign, or a locked phone
+            })
+            val helper = SurfaceTextureHelper.create("screen", gl.eglBaseContext)
+            val source = factory.createVideoSource(true)
+            capturer.initialize(helper, context, source.capturerObserver)
+            // Android delivers as many as the screen shows, whatever we ask for.
+            source.adaptOutputFormat(VideoSource.AspectRatio.UNDEFINED, null, VideoSource.AspectRatio.UNDEFINED, null, if (goEasy) 15 else 24)
+            val size = context.resources.displayMetrics
+            val scale = SCREEN_LONG_SIDE / maxOf(size.widthPixels, size.heightPixels).toFloat()
+            try {
+                capturer.startCapture((size.widthPixels * scale).toInt() / 2 * 2, (size.heightPixels * scale).toInt() / 2 * 2, 24)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "couldn't share the screen", e)
+                capturer.dispose()
+                source.dispose()
+                helper.dispose()
+                return false
+            }
+            if (filming) camera?.stopCapture()
+            filming = false
+            val track = factory.createVideoTrack("screen", source)
+            sender.setTrack(track, false)
+            screen = capturer
+            screenHelper = helper
+            screenSource = source
+            screenTrack = track
+            send("camera") { put("on", true).put("screen", true) }
+            return true
+        }
+
+        fun stopScreen() {
+            val old = screen ?: return
+            screen = null
+            cameraSender?.setTrack(cameraTrack, false)
+            old.stopCapture()
+            old.dispose()
+            screenTrack?.dispose()
+            screenSource?.dispose()
+            screenHelper?.dispose()
+            showCamera(cameraOn && !paused)
+            changed()
+        }
+
         fun showCamera(on: Boolean) {
+            if (screen != null) return // the camera comes back afterwards
             val camera = camera ?: return
             cameraTrack?.setEnabled(on)
-            if (on && !filming) camera.startCapture(CAMERA_WIDTH, CAMERA_HEIGHT, CAMERA_FPS)
+            if (on && !filming) camera.startCapture(filmed.height * 16 / 9, filmed.height, filmed.fps)
             if (!on && filming) camera.stopCapture()
             filming = on
             send("camera") { put("on", on) }
@@ -413,7 +621,7 @@ class Call(
                 Described {
                     takeEarly()
                     connection.createAnswer(Described { describe(it, "answer") }, MediaConstraints())
-                    send("camera") { put("on", filming) }
+                    send("camera") { put("on", filming || sharesScreen).put("screen", sharesScreen) }
                 },
                 SessionDescription(SessionDescription.Type.OFFER, sdp),
             )
@@ -423,7 +631,7 @@ class Call(
             connection.setRemoteDescription(
                 Described {
                     takeEarly()
-                    send("camera") { put("on", filming) }
+                    send("camera") { put("on", filming || sharesScreen).put("screen", sharesScreen) }
                 },
                 SessionDescription(SessionDescription.Type.ANSWER, sdp),
             )
@@ -473,7 +681,33 @@ class Call(
                         "limit=$limit codec=$codec receiving=${picture(receiving)} voices=$voice delay=${pair.members["currentRoundTripTime"]}",
                 )
             }
+            measured = chosen
+            this.warm = warm
+            fit()
+        }
+
+        /** Sends what the connection, both phones and the partner's screen are good for, whichever is least. */
+        fun fit() {
+            val (height, fps, most) = measured ?: return
+            var size = Size(height, fps).within(wanted ?: sizeFor(if (view == View.FULL) View.FULL else View.SOFT))
+            if (goEasy) size = size.within(Size(720, 30))
+            if (warm) size = size.within(Size(540, 20)) // and the phone can cool down
+            val enough = when {
+                size.height <= 180 -> 200
+                size.height <= 540 -> 1_600
+                size.height <= 720 && size.fps <= 30 -> 3_000
+                else -> most
+            }
+            val chosen = listOf(size.height, size.fps, minOf(most, enough))
             if (chosen != quality) use(chosen)
+        }
+
+        private fun filmFor(height: Int, fps: Int) {
+            // Of everything in a call, the camera needs the most power, and every picture counts.
+            val needed = Size(if (height > 720) 1080 else 720, if (fps > 30) 60 else if (goEasy) maxOf(fps, 15) else 30)
+            if (needed.height == filmed.height && needed.fps == filmed.fps) return
+            filmed = needed
+            if (filming) camera?.changeCaptureFormat(needed.height * 16 / 9, needed.height, needed.fps)
         }
 
         private fun use(chosen: List<Int>) {
@@ -488,6 +722,7 @@ class Call(
             val done = sender.setParameters(settings)
             if (!done) return
             // Shrinking it here works on every phone; the sender's own scaling is ignored by some encoders.
+            filmFor(height, fps)
             cameraSource?.adaptOutputFormat(height * 16 / 9, height, fps)
             quality = chosen
         }
@@ -497,6 +732,7 @@ class Call(
                 PeerConnectionState.CONNECTED -> {
                     lostAt = 0
                     state = CallState.ON
+                    sayWanted()
                 }
                 PeerConnectionState.DISCONNECTED, PeerConnectionState.FAILED -> {
                     if (lostAt == 0L) lostAt = SystemClock.elapsedRealtime()
@@ -508,7 +744,9 @@ class Call(
         }
 
         fun close() {
+            stopScreen()
             closed = true
+            sound.unregisterAudioRecordingCallback(listeners)
             main.removeCallbacks(check)
             if (filming) camera?.stopCapture()
             connection.dispose()
@@ -599,13 +837,20 @@ class Call(
     companion object {
         private const val TAG = "KetChiCall"
         private const val CHECK_MS = 2_000L
+        private const val DICTATES = "dictates"
+        private const val LENT_MS = 10_000L
+        private const val LAST_WORDS_MS = 3_000L
+
+        /** What keyboards and speech recognizers listen with. A call itself uses another one. */
+        private val DICTATION = setOf(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.DEFAULT, MediaRecorder.AudioSource.UNPROCESSED,
+        )
         private const val GIVE_UP_MS = 45_000L
         private const val CAMERA_AGAIN_MS = 3_000L
         private const val RING_MS = 45_000L
         private const val AWAY_MS = 6_000L
-        private const val CAMERA_WIDTH = 1920
-        private const val CAMERA_HEIGHT = 1080
-        private const val CAMERA_FPS = 60
+        private const val SCREEN_LONG_SIDE = 1280
         private val NOTHING = SessionDescription(SessionDescription.Type.ROLLBACK, "")
         private val HEADPHONES = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADSET,

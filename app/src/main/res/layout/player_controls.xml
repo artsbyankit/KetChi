@@ -44,6 +44,15 @@
             android:src="@drawable/call" />
 
         <ImageButton
+            android:id="@+id/shareScreen"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/round_ripple"
+            android:contentDescription="@string/screen_share"
+            android:src="@drawable/screen"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/turnCamera"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -84,7 +93,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:background="@drawable/round_ripple"
-            android:contentDescription="@string/say_title"
+            android:contentDescription="@string/chat"
             android:src="@drawable/say" />
     </LinearLayout>
 
@@ -120,6 +129,14 @@
                 android:alpha="0.7" />
 
             <TextView
+                android:id="@+id/endsAt"
+                style="@style/PlayerTime"
+                android:alpha="0.7"
+                android:maxLines="1"
+                android:paddingStart="14dp"
+                android:paddingEnd="0dp" />
+
+            <TextView
                 android:id="@+id/chapterName"
                 style="@style/PlayerTime"
                 android:ellipsize="end"
@@ -144,9 +161,14 @@
                 android:src="@drawable/chapters"
                 android:visibility="gone" />
 
+            <!-- Our own, as the player's is off without subtitles: just when someone wants to choose some. -->
             <ImageButton
-                android:id="@id/exo_subtitle"
-                style="@style/ExoStyledControls.Button.Bottom.CC" />
+                android:id="@+id/chooseSubtitles"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/round_ripple"
+                android:contentDescription="@string/subtitles_title"
+                android:src="@drawable/subtitles" />
 
             <ImageButton
                 android:id="@id/exo_settings"

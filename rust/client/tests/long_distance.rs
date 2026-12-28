@@ -426,6 +426,50 @@ async fn a_movie_can_be_streamed_from_the_partner() {
     assert!(streamed.await.unwrap() == *movie);
 }
 
+/// The TV has the movie, the phone is between it and the partner.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_passes_the_tvs_movie_on() {
+    let movie: Arc<Vec<u8>> = Arc::new((0..4_000_321u32).map(|n| (n * 7 % 251) as u8).collect());
+    let home = format!("http://{}", start_relay().await);
+    let far = slow_link(start_relay().await, Duration::from_millis(50)).await;
+    let id = |n| format!("00000000-0000-4000-8000-00000000000{n}");
+    let tv = Party::join(&home, "HOMETV23", &id(1));
+    let phone_at_home = Party::join(&home, "HOMETV23", &id(2));
+    let phone_far = Party::join(&far, "COUPLE23", &id(2));
+    let partner = Party::join(&far, "COUPLE23", &id(3));
+    sleep(Duration::from_millis(500)).await;
+
+    partner.ask_for_movie();
+    phone_at_home.ask_for_movie();
+    sleep(Duration::from_secs(1)).await;
+    assert!(phone_far.partner_asks() && tv.partner_asks());
+    let file = movie.clone();
+    tv.offer_movie(
+        movie.len() as u64,
+        Arc::new(move |from, length| {
+            Ok(file[from as usize..file.len().min(from as usize + length)].to_vec())
+        }),
+    );
+    sleep(Duration::from_secs(1)).await;
+    let size = phone_at_home.offered_size().unwrap();
+    phone_at_home.pass_movie(&phone_far, size);
+    sleep(Duration::from_secs(1)).await;
+    assert_eq!(partner.offered_size(), Some(movie.len() as u64));
+
+    let reader = partner.movie_reader();
+    let streamed = tokio::task::spawn_blocking(move || {
+        let mut streamed = Vec::new();
+        let until = Instant::now() + Duration::from_secs(30);
+        while streamed.len() < 4_000_321 && Instant::now() < until {
+            if let Some(part) = reader.read(streamed.len() as u64, Duration::from_millis(200)) {
+                streamed.extend(part);
+            }
+        }
+        streamed
+    });
+    assert!(streamed.await.unwrap() == *movie);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn call_messages_arrive_once_and_in_order() {
     let relay = start_relay().await;

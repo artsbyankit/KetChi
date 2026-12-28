@@ -1,15 +1,79 @@
 # What changed
 
+## 0.1.7
+
+- KetChi now speaks bunny: your partner is now "your bunny", and the whole app is sweeter
+- Somebody has to go? "Hop back in" on the first screen brings you back to where you stopped, even days later
+- Watch alone if you like: the movie starts at once, and your bunny lands where you are when they join
+- "Ends at 23:10" in the player, and a small picture of the movie right above the dot while you look for a place on the time bar, with nothing else in its way
+- Subtitles and sound in a list at the side, your own language first. KetChi remembers your choice for the next movie
+- "Still awake, bunny?" after an hour and a half without a touch, so nobody misses the end asleep. And a goodbye when the movie is over
+- A movie you deleted no longer shows up under "Hop back in" while it is in Android's trash
+- Temporary files are cleared when you close a movie. Your place, your messages and unfinished movies stay
+- Forget a connection you no longer need, with your bunny or with a TV, even if the other device is gone. You choose whether your messages go too
+- Subtitles are found in the folders around the movie too, up to three deep and three above, in your language first
+- Always light, always dark, or like your phone
+- The movie that is only on your TV reaches your bunny too
+- The first screen needs about a quarter of the power it needed before
+- A download that broke off plays as far as it goes, steps over holes and tells you how much it skipped. Your file stays as it is
+- After a lost network you two are in step again. Until now you could be up to a second apart
+
+## 0.1.6
+
+- Watch on a TV: connect KetChi on your TV with a code, and your phone becomes its remote. Your bunny stays in step with the TV
+- KetChi for Android TV can also be a bunny of its own, with everything you two need to watch together
+- If only one of you has the movie, the other starts watching at once and keeps it, if there is enough room
+- Damaged movies: KetChi steps over the broken part and says how much it skipped. It also notices movies that aren't complete
+- A sky that slowly goes through all colors of the rainbow, with clouds in a light wind
+
+## 0.1.5
+
+- Much lighter on older phones: calls film and send only what the other screen shows, KetChi needs about a third less
+  memory during a call, and "Go easy on this phone" calms it further. Slower phones turn that on by themselves
+- Voice typing works during a call, and muting yourself lets go of the microphone completely
+- Larger buttons in the player. The chat opens below its button, and your bunny's picture moves to the free side
+- Your bunny's picture sits in the middle of the space beside the movie
+- Quick messages with emojis
+- Without a video call, hearts and emojis rise from the bottom and fan out to both sides
+- Chat any time, not only during a movie: messages, voice messages and hearts on single messages
+- Share your phone's screen during a call
+- A shared list of movies to watch next
+- 3-2-1: both phones count down together before the movie starts
+- A second subtitle language below the first
+- Draw on the movie together
+- A QR code for connecting, next to the code you can copy
+- A widget that counts down to your next movie date
+- KetChi tells you when there is a newer version
+- Softer, livelier movement everywhere, and tidier settings
+- One swipe is enough to leave the movie for another app, and an accidental swipe back no longer ends it
+- Takes much less room on the phone
+- "Make room" in the settings shows the biggest videos and old KetChi downloads, to delete the ones you don't need
+- When the phone is nearly full, KetChi suggests watching from your bunny's phone, which needs no room
+- A clear sign when your bunny is waiting for you, and a notification when KetChi is closed (it looks about every
+  15 minutes)
+- "Call them over" tells your bunny at once, in the app you two chat in
+- A real chat beside the movie, in bubbles. The movie goes on while you write, and every message arrives, even when the
+  connection drops or your bunny isn't there yet
+- The subtitle button always works: choose a file during the movie, and it shows at once, and on your
+  bunny's phone too if they have none of their own. Older subtitle files
+  with letters like é or ñ show correctly too
+- Connecting is quicker: copy your bunny's message, and KetChi finds the code in it by itself
+- When one of you closes and reopens KetChi, you're back in step within seconds instead of up to half a minute
+- The brightness and sound signs are in the middle of the screen's height
+- The movie goes on in a small window when you open another app, with buttons to go back, play or pause, and skip
+- Works side by side with another app in split screen
+- Your code stays the same until you two are connected. "New code" gives you a different one
+
 ## 0.1.4
 
 - `KetChi-32bit.apk` is for phones with 32-bit Android, as some cheaper phones have
 - Signed in the older ways too, for phones whose installer looks for them
-- About half the download: 47 MB instead of 85
+- About half the download: 47 MB instead of 85 (but more room once installed; 0.1.5 fixes that)
 - A deleted movie can no longer be mistaken for another video on your phone
 - "Start watching" before you're connected opens the page to connect, not a question about a server
-- Your partner can find you again right after you send your code from another app
+- Your bunny can find you again right after you send your code from another app
 - The connection starts by itself later if it couldn't at first, and a damaged pairing file no longer blocks a new one
-- Moving to a new phone no longer copies your messages or the key to your partner's phone
+- Moving to a new phone no longer copies your messages or the key to your bunny's phone
 
 ## 0.1.3
 
@@ -18,9 +82,9 @@ The first public version.
 - Watch the same movie in step on two phones: play, pause and skip work for both
 - Connect the phones with a code and three pictures; after that they talk directly, encrypted
 - Video calls beside, behind or over the movie, with the front or rear camera
-- Watch a movie from your partner's phone if you don't have it
+- Watch a movie from your bunny's phone if you don't have it
 - Messages, a pinned message, and seven reactions
-- Movie dates in both time zones, and a sign that shows when your partner is there
+- Movie dates in both time zones, and a sign that shows when your bunny is there
 - Chapters, subtitles in four looks, and Fit, Fill and Stretch
 - Photos of you both, kept only on the phone of whoever took them
 - Plays unusual files with VLC

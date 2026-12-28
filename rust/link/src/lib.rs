@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use iroh::endpoint::{presets, Connection};
+use iroh::endpoint::{presets, Connection, QuicTransportConfig};
 use iroh::{Endpoint, EndpointId, SecretKey};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -26,6 +26,10 @@ pub use pair::PICTURES;
 const LINK: &[u8] = b"ketchi/link/1";
 const DIAL_FOR: Duration = Duration::from_secs(20);
 const DIAL_AGAIN: Duration = Duration::from_secs(3);
+/// How often a phone that is back says so.
+const KNOCKS: usize = 5;
+/// When a silent partner counts as gone, so we call again. Phones send a sign of life every five seconds.
+const GONE_AFTER: Duration = Duration::from_secs(12);
 /// How long a request waits for the connection before it counts as offline.
 const WAIT_FOR_LINK: Duration = Duration::from_secs(4);
 const GRACE: Duration = Duration::from_secs(6);
@@ -37,6 +41,9 @@ pub(crate) type Failure = Box<dyn std::error::Error + Send + Sync>;
 struct Saved {
     key: [u8; 32],
     partner: Option<Partner>,
+    /// Our own code. It stays the same until someone has connected with it.
+    #[serde(default)]
+    code: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -93,7 +100,7 @@ pub enum Reach {
 }
 
 enum Command {
-    Invite,
+    Invite { new_code: bool },
     Join(String),
     Answer(bool),
     Cancel,
@@ -132,7 +139,20 @@ impl Shared {
     fn keep(&self, partner: Option<Partner>) -> io::Result<()> {
         let mut saved = lock(&self.saved);
         saved.partner = partner;
+        saved.code = None;
         write(&self.file, &saved)
+    }
+
+    /// The code from last time, unless there is none yet or a new one is wanted.
+    fn code(&self, new: bool) -> String {
+        let mut saved = lock(&self.saved);
+        if let (Some(code), false) = (&saved.code, new) {
+            return code.clone();
+        }
+        let code = pair::new_code();
+        saved.code = Some(code.clone());
+        let _ = write(&self.file, &saved); // without room for it, it only lasts until the restart
+        code
     }
 }
 
@@ -158,6 +178,7 @@ fn read(file: &Path) -> io::Result<Saved> {
     let saved = Saved {
         key: SecretKey::generate().to_bytes(),
         partner: None,
+        code: None,
     };
     write(file, &saved)?;
     Ok(saved)
@@ -228,7 +249,12 @@ impl Link {
 
     /// Shows a code for the partner to type in.
     pub fn invite(&self) {
-        self.send(Command::Invite);
+        self.send(Command::Invite { new_code: false });
+    }
+
+    /// Shows a different code from now on.
+    pub fn new_code(&self) {
+        self.send(Command::Invite { new_code: true });
     }
 
     pub fn join(&self, code: &str) {
@@ -294,19 +320,27 @@ async fn run(
     let Ok(relay) = relay.await else { return };
 
     tokio::spawn(let_in(shared.clone(), door, relay));
-    tokio::spawn(accept(shared.clone(), endpoint.clone(), relay));
     let changed = Arc::new(tokio::sync::Notify::new());
+    let knocked = Arc::new(tokio::sync::Notify::new());
+    tokio::spawn(accept(
+        shared.clone(),
+        endpoint.clone(),
+        relay,
+        knocked.clone(),
+    ));
+    tokio::spawn(knock(shared.clone(), endpoint.clone(), changed.clone()));
     tokio::spawn(stay_connected(
         shared.clone(),
         endpoint.clone(),
         changed.clone(),
+        knocked,
     ));
 
     let mut pairing: Option<tokio::task::JoinHandle<()>> = None;
     let mut answers = None;
     while let Some(command) = commands.recv().await {
         match command {
-            Command::Invite | Command::Join(_) | Command::Cancel => {
+            Command::Invite { .. } | Command::Join(_) | Command::Cancel => {
                 if let Some(task) = pairing.take() {
                     task.abort();
                 }
@@ -314,11 +348,11 @@ async fn run(
                 shared.show(None);
                 let (shared, endpoint, changed) =
                     (shared.clone(), endpoint.clone(), changed.clone());
-                if let Command::Invite = command {
+                if let Command::Invite { new_code } = command {
                     let (sender, receiver) = mpsc::unbounded_channel();
                     answers = Some(sender);
                     pairing = Some(tokio::spawn(async move {
-                        let code = pair::new_code();
+                        let code = shared.code(new_code);
                         let partner =
                             pair::invite(&shared, &endpoint, &code, receiver, &changed).await;
                         finish(&shared, partner, &changed);
@@ -352,7 +386,11 @@ async fn run(
 
 async fn open(shared: &Shared) -> Result<Endpoint, Failure> {
     let key = SecretKey::from_bytes(&lock(&shared.saved).key);
+    let transport = QuicTransportConfig::builder()
+        .max_idle_timeout(Some(GONE_AFTER.try_into()?))
+        .build();
     Ok(Endpoint::builder(presets::N0)
+        .transport_config(transport)
         .secret_key(key)
         .alpns(vec![LINK.to_vec()])
         .bind()
@@ -374,12 +412,25 @@ fn finish(shared: &Shared, partner: Result<Partner, Reason>, changed: &tokio::sy
 }
 
 /// Takes connections from the partner, and from nobody else.
-async fn accept(shared: Arc<Shared>, endpoint: Endpoint, relay: u16) {
+async fn accept(
+    shared: Arc<Shared>,
+    endpoint: Endpoint,
+    relay: u16,
+    knocked: Arc<tokio::sync::Notify>,
+) {
     while let Some(incoming) = endpoint.accept().await {
-        let shared = shared.clone();
+        let (shared, knocked) = (shared.clone(), knocked.clone());
         tokio::spawn(async move {
             let Ok(link) = incoming.await else { return };
-            let expected = shared.partner().filter(|partner| partner.hosts);
+            let partner = shared
+                .partner()
+                .filter(|partner| partner.id == link.remote_id());
+            if partner.as_ref().is_some_and(|partner| !partner.hosts) {
+                link.close(0u32.into(), b"coming");
+                knocked.notify_waiters();
+                return;
+            }
+            let expected = partner;
             if expected.map(|partner| partner.id) != Some(link.remote_id()) {
                 link.close(1u32.into(), b"not paired");
                 return;
@@ -396,13 +447,42 @@ async fn accept(shared: Arc<Shared>, endpoint: Endpoint, relay: u16) {
     }
 }
 
+/// The phone that hosts can't call the other one, but after a restart it can say that it's back. Otherwise
+/// the other one would wait for the lost connection first.
+async fn knock(shared: Arc<Shared>, endpoint: Endpoint, changed: Arc<tokio::sync::Notify>) {
+    let alone = || {
+        let link = shared.connection.borrow();
+        link.as_ref()
+            .is_none_or(|link| link.close_reason().is_some())
+    };
+    loop {
+        let woken = changed.notified();
+        for _ in 0..KNOCKS {
+            let Some(partner) = shared.partner().filter(|partner| partner.hosts) else {
+                break;
+            };
+            if !alone() {
+                break;
+            }
+            if let Ok(Ok(link)) =
+                tokio::time::timeout(DIAL_AGAIN, endpoint.connect(partner.id, LINK)).await
+            {
+                let _ = tokio::time::timeout(DIAL_AGAIN, link.closed()).await;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        woken.await;
+    }
+}
+
 /// The phone that doesn't host keeps calling the one that does.
 async fn stay_connected(
     shared: Arc<Shared>,
     endpoint: Endpoint,
     changed: Arc<tokio::sync::Notify>,
+    knocked: Arc<tokio::sync::Notify>,
 ) {
-    loop {
+    'calling: loop {
         let woken = changed.notified();
         let Some(partner) = shared.partner().filter(|partner| !partner.hosts) else {
             woken.await;
@@ -411,15 +491,29 @@ async fn stay_connected(
         let dial = tokio::time::timeout(DIAL_FOR, endpoint.connect(partner.id, LINK));
         if let Ok(Ok(link)) = dial.await {
             shared.connection.send_replace(Some(link.clone()));
-            tokio::select! {
-                _ = link.closed() => {}
-                _ = gone(&shared, &partner) => link.close(0u32.into(), b"bye"),
+            let since = tokio::time::Instant::now();
+            loop {
+                tokio::select! {
+                    _ = link.closed() => {}
+                    _ = gone(&shared, &partner) => link.close(0u32.into(), b"bye"),
+                    _ = knocked.notified() => {
+                        // It was sent before this connection reached them.
+                        if since.elapsed() < Duration::from_secs(5) {
+                            continue;
+                        }
+                        link.close(0u32.into(), b"again");
+                        shared.connection.send_replace(None);
+                        continue 'calling;
+                    }
+                }
+                break;
             }
         }
         shared.connection.send_replace(None);
         tokio::select! {
             _ = tokio::time::sleep(DIAL_AGAIN) => {}
             _ = changed.notified() => {}
+            _ = knocked.notified() => {}
         }
     }
 }
@@ -469,4 +563,32 @@ async fn join(
 ) {
     let _ =
         tokio::io::copy_bidirectional_with_sizes(&mut one, &mut other, 64 * 1024, 64 * 1024).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What is recorded today shouldn't become readable with a quantum computer one day.
+    #[tokio::test]
+    async fn keys_are_safe_from_quantum_computers() {
+        let phone = || {
+            Endpoint::builder(presets::N0)
+                .alpns(vec![LINK.to_vec()])
+                .bind()
+        };
+        let (one, other) = (phone().await.unwrap(), phone().await.unwrap());
+        let address = other.addr();
+        let answer = tokio::spawn(async move { other.accept().await.unwrap().await.unwrap() });
+        let link = one.connect(address, LINK).await.unwrap();
+        let theirs = answer.await.unwrap();
+        for link in [link, theirs] {
+            let greeting = link.handshake_data().unwrap();
+            let greeting = greeting
+                .downcast::<noq::crypto::rustls::HandshakeData>()
+                .unwrap();
+            let keys = format!("{:?}", greeting.negotiated_key_exchange_group.unwrap());
+            assert_eq!(keys, "X25519MLKEM768");
+        }
+    }
 }

@@ -41,6 +41,8 @@ class Plan(
     val online: Boolean,
     /** They are in the movie already. */
     val watching: Boolean,
+    /** They use a browser, which can't send or receive a whole movie. */
+    val partnerIsWeb: Boolean = false,
 )
 
 sealed interface PlanResult {
@@ -95,6 +97,16 @@ fun readMovieInfo(context: Context, uri: Uri, name: String): MovieInfo? {
 fun updatePlan(relay: String, code: String, clientId: String, movie: MovieInfo?, date: Long?, watching: Boolean): PlanResult {
     val me = JSONObject().put("zone", TimeZone.getDefault().id).put("movie", movie?.toJson() ?: JSONObject.NULL)
     val update = JSONObject().put("me", me).put("date", date ?: JSONObject.NULL).put("watching", watching)
+    return ask(relay, code, clientId, update)
+}
+
+/** Only looks, so the partner doesn't think we have KetChi open. */
+fun lookAtPlan(relay: String, code: String, clientId: String): PlanResult {
+    val me = JSONObject().put("zone", TimeZone.getDefault().id).put("movie", JSONObject.NULL)
+    return ask(relay, code, clientId, JSONObject().put("me", me).put("date", JSONObject.NULL).put("peek", true))
+}
+
+private fun ask(relay: String, code: String, clientId: String, update: JSONObject): PlanResult {
     val answer = Native.updatePlan(relay, code, clientId, update.toString()) ?: return PlanResult.Offline
     if (answer == "full") return PlanResult.Full
 
@@ -113,6 +125,7 @@ fun updatePlan(relay: String, code: String, clientId: String, movie: MovieInfo?,
             },
             online = json.optBoolean("online"),
             watching = json.optBoolean("watching"),
+            partnerIsWeb = partner?.optBoolean("web") == true,
         ),
     )
 }

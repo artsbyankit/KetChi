@@ -2,11 +2,13 @@
 
 mod call;
 mod chapters;
+mod mend;
 
 use serde::{Deserialize, Serialize};
 
 pub use call::{Quality, QualityChooser, QUALITIES};
 pub use chapters::{chapters, Chapter};
+pub use mend::{gaps, Gap};
 
 /// How long the relay holds a poll open when nothing changes. Short enough to notice a phone that
 /// vanished without closing its connection, as happens when it moves from Wi-Fi to mobile data.
@@ -230,6 +232,9 @@ pub struct Planner {
     pub zone: String,
     /// `None` until the movie is on their phone.
     pub movie: Option<Movie>,
+    /// They use KetChi in a browser, which can't send or receive a whole movie.
+    #[serde(default)]
+    pub web: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -240,6 +245,9 @@ pub struct PlanUpdate {
     /// This phone already has the movie open.
     #[serde(default)]
     pub watching: bool,
+    /// Only looks, without counting as online: KetChi is closed on this phone.
+    #[serde(default)]
+    pub peek: bool,
 }
 
 /// A movie date as one person sees it.

@@ -22,6 +22,7 @@ class Presence(
     /** Where the face is in the picture, from 0 to 1. Not called while there is none. */
     private val face: (PointF) -> Unit,
 ) {
+    private val goEasy = Strength.goEasy(video.context)
     private val main = Handler(Looper.getMainLooper())
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private var before: IntArray? = null
@@ -42,7 +43,7 @@ class Presence(
                 video.nextPicture(WIDTH) { picture -> main.post { if (running) worker.execute { examine(picture) } } }
             }
             lively(SystemClock.elapsedRealtime() - lastEvent < CALM_AFTER_MS)
-            main.postDelayed(this, EVERY_MS)
+            main.postDelayed(this, if (goEasy) 2 * EVERY_MS else EVERY_MS)
         }
     }
 

@@ -49,6 +49,7 @@
 
     <style name="Secondary" parent="android:Widget.Material.Button.Borderless">
         <item name="android:background">@drawable/row</item>
+        <item name="android:stateListAnimator">@animator/press</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textColor">@color/text</item>

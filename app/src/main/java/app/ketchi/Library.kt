@@ -44,6 +44,28 @@ class Library(private val context: Context) {
         }.orEmpty()
     }
 
+    /** What was downloaded to install KetChi, now or earlier. */
+    fun oldDownloads(): List<File> {
+        if (!canSearch()) return emptyList()
+        val path = MediaStore.Files.FileColumns.DATA
+        val files = MediaStore.Files.getContentUri("external")
+        return context.contentResolver.query(files, arrayOf(path), "$path LIKE '%/KetChi%.apk'", null, null)?.use { rows ->
+            buildList { while (rows.moveToNext()) add(File(rows.getString(0) ?: continue)) }
+        }.orEmpty().filter { it.isFile && it.name.startsWith("KetChi", ignoreCase = true) }
+    }
+
+    /** Whether all of them are gone. */
+    fun delete(files: List<File>): Boolean {
+        val gone = files.filter(File::delete)
+        MediaScannerConnection.scanFile(context, gone.map(File::getPath).toTypedArray(), null, null)
+        return gone.size == files.size
+    }
+
+    /** Android's list of videos can be a moment behind. */
+    fun exists(movie: FoundMovie) = fileOf(movie.uri)?.isFile != false
+
+    fun freeSpace(): Long = Environment.getDataDirectory().usableSpace
+
     /** A picture from the movie. Call it from a background thread. */
     fun picture(movie: FoundMovie): Bitmap? = try {
         context.contentResolver.loadThumbnail(movie.uri, Size(448, 256), null)
@@ -65,10 +87,13 @@ class Library(private val context: Context) {
         } == theirs.fingerprint
     }
 
-    /** Subtitles named like the movie, anywhere on the phone; or the only ones beside it. */
+    /** Beside the movie, in the folders around it, or anywhere on the phone if they are named like it. */
     fun subtitlesFor(movie: Uri, name: String): SubtitleFile? {
-        val beside = fileOf(movie)?.parentFile?.listFiles().orEmpty().filter(File::isFile)
-        return pick(name, beside) ?: pick(name, allSubtitles())
+        val file = fileOf(movie)
+        val beside = file?.parentFile?.listFiles().orEmpty().filter(File::isFile)
+        return pick(name, beside)
+            ?: file?.let(::nearbySubtitles)?.let { SubtitleFile(Uri.fromFile(it), it.name) }
+            ?: pick(name, allSubtitles())
     }
 
     private fun pick(movie: String, files: List<File>): SubtitleFile? =

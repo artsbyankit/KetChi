@@ -154,6 +154,14 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
             if (full) rearrange()
         }
 
+    /** They show their phone's screen: large, and all of it. */
+    var theyShare = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (full) rearrange()
+        }
+
     /** The movie's picture. It moves aside a little when that gives the partner more room. */
     var movie: View? = null
         set(value) {
@@ -169,6 +177,16 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
     private val fromRight = resources.configuration.layoutDirection == LAYOUT_DIRECTION_RTL
     private var farSide = !fromRight
     private var along = 0.5f
+
+    /** The messages are open at the end of the screen, so the partner sits on the other side meanwhile. */
+    var wordsBeside = false
+        set(value) {
+            if (field == value) return
+            field = value
+            settle()
+        }
+    private val onFarSide get() = if (wordsBeside && sideways) fromRight else farSide
+    private var sideways = true
     private var freeX = if (fromRight) 0.04f else 0.96f
     private var freeY = 0.12f
 
@@ -179,11 +197,16 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
     private var fades = emptyMap<Cut, Bitmap>()
     private val tint = Paint()
     private var color = 1f
+        set(value) {
+            field = value
+            tint.colorFilter = filterFor(value)
+        }
     private var coloring: ValueAnimator? = null
     private var lively = true
 
     // Where the partner's face is, and where the picture is heading
     private val face = PointF(0.5f, 0.42f)
+    private val usual = PointF(0.5f, 0.42f)
     private var panning: ValueAnimator? = null
 
     var full = false
@@ -247,6 +270,7 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
         val spareY = height - movie.height
         background = null
         behind = maxOf(spareX, spareY) >= LEAST_ROOM * dp
+        sideways = spareX >= spareY
         val w: Float
         val h: Float
         val x: Float
@@ -255,21 +279,21 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
             // The movie fills the screen, so the partner is in front of it, and see-through.
             w = 168 * dp
             h = 118 * dp
-            x = freeX * (width - w)
+            x = (if (wordsBeside && width > height) (if (fromRight) 0.96f else 0.04f) else freeX) * (width - w)
             y = (freeY * (height - h)).coerceIn(CONTROLS * dp, maxOf(CONTROLS * dp, height - h - CONTROLS * dp)) // clear of the buttons
             cut = Cut.NONE
             moveMovie(0f, 0f, smoothly)
         } else if (spareX >= spareY) {
             val bar = maxOf(minOf(spareX * MOST_OF_ROOM, WIDEST * dp), spareX / 2f)
-            w = minOf(bar, WIDEST * dp) * (1 + UNDER_MOVIE)
+            w = bar * (1 + UNDER_MOVIE) // all of the space up to the edge of the screen
             h = minOf(w * 1.25f, height * 0.62f)
-            x = if (farSide) width - bar - w * UNDER_MOVIE / (1 + UNDER_MOVIE) else bar - w / (1 + UNDER_MOVIE)
+            x = if (onFarSide) width - bar - w * UNDER_MOVIE / (1 + UNDER_MOVIE) else bar - w / (1 + UNDER_MOVIE)
             y = along * (height - h)
-            cut = if (farSide) Cut.LEFT else Cut.RIGHT
-            moveMovie((bar - spareX / 2f) * if (farSide) -1 else 1, 0f, smoothly)
+            cut = if (onFarSide) Cut.LEFT else Cut.RIGHT
+            moveMovie((bar - spareX / 2f) * if (onFarSide) -1 else 1, 0f, smoothly)
         } else {
             val bar = maxOf(minOf(spareY * MOST_OF_ROOM, WIDEST * dp), spareY / 2f)
-            h = minOf(bar, WIDEST * dp) * (1 + UNDER_MOVIE)
+            h = bar * (1 + UNDER_MOVIE)
             w = minOf(h * 1.5f, width * 0.62f)
             x = along * (width - w)
             y = if (farSide) height - bar - h * UNDER_MOVIE / (1 + UNDER_MOVIE) else bar - h / (1 + UNDER_MOVIE)
@@ -320,7 +344,10 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
     }
 
     /** Follows the partner's face slowly, and not at all for small movements. */
-    fun showFace(at: PointF) {
+    fun showFace(seen: PointF) {
+        // The middle of where it has lately been, so someone who sways or nods stays in the center.
+        usual.set(usual.x + (seen.x - usual.x) * 0.3f, usual.y + (seen.y - usual.y) * 0.3f)
+        val at = PointF(usual.x, usual.y)
         if (hypot(at.x - face.x, at.y - face.y) < STILL) return
         val (fromX, fromY) = face.x to face.y
         panning?.cancel()
@@ -356,27 +383,36 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
 
     override fun dispatchDraw(canvas: Canvas) {
         if (full) return super.dispatchDraw(canvas)
+        whole.set(0f, 0f, width.toFloat(), height.toFloat())
+        val layer = canvas.saveLayer(whole, tint)
+        super.dispatchDraw(canvas)
+        canvas.drawBitmap(fadeFor(if (dragging) Cut.NONE else cut), null, whole, fade)
+        canvas.restoreToCount(layer)
+    }
+
+    private val whole = RectF()
+
+    /** From black and white and a little darker, at 0, to the picture as it is. */
+    private fun filterFor(color: Float): ColorMatrixColorFilter? {
+        if (color == 1f) return null
         val gray = ColorMatrix().apply { setSaturation(color) }
         val light = 0.7f + 0.3f * color
         gray.postConcat(ColorMatrix().apply { setScale(light, light, light, 1f) })
-        tint.colorFilter = ColorMatrixColorFilter(gray)
-        val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), tint)
-        super.dispatchDraw(canvas)
-        canvas.drawBitmap(fadeFor(if (dragging) Cut.NONE else cut), null, RectF(0f, 0f, width.toFloat(), height.toFloat()), fade)
-        canvas.restoreToCount(layer)
+        return ColorMatrixColorFilter(gray)
     }
 
     /** Solid in the middle and gone at the edges, except where the movie covers it. */
     private fun fadeFor(cut: Cut): Bitmap = fades[cut] ?: run {
         val size = 96
-        fun edge(at: Float) = (at / FADE).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        // Towards the edge of the screen it fades later, so the face gets the space and sits in its middle.
+        fun edge(at: Float, outer: Boolean = false) = (at / if (outer) FADE_OUTER else FADE).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
         val pixels = IntArray(size * size) { i ->
             val x = (i % size) / (size - 1f)
             val y = (i / size) / (size - 1f)
-            val left = if (cut == Cut.LEFT) 1f else edge(x)
-            val right = if (cut == Cut.RIGHT) 1f else edge(1 - x)
-            val top = if (cut == Cut.TOP) 1f else edge(y)
-            val bottom = if (cut == Cut.BOTTOM) 1f else edge(1 - y)
+            val left = if (cut == Cut.LEFT) 1f else edge(x, cut == Cut.RIGHT)
+            val right = if (cut == Cut.RIGHT) 1f else edge(1 - x, cut == Cut.LEFT)
+            val top = if (cut == Cut.TOP) 1f else edge(y, cut == Cut.BOTTOM)
+            val bottom = if (cut == Cut.BOTTOM) 1f else edge(1 - y, cut == Cut.TOP)
             (left * right * top * bottom * 255).toInt() shl 24
         }
         Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).also { fades = fades + (cut to it) }
@@ -403,6 +439,12 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
     private fun tiles(): Pair<Rect, Rect> {
         val gap = (8 * dp).toInt()
         val all = Rect(gap, gap, width - gap, height - gap)
+        if (theyShare) {
+            val wide = minOf(all.width(), (all.height() * theirs.shape).toInt())
+            val tall = minOf(all.height(), (all.width() / theirs.shape).toInt())
+            val screen = Rect(0, 0, wide, tall).apply { offset(all.centerX() - wide / 2, all.centerY() - tall / 2) }
+            return screen to Rect()
+        }
         if (!weAreSeen) return all to Rect()
         if (big != Big.NOBODY) {
             val long = (maxOf(width, height) * 0.24f).toInt()
@@ -530,8 +572,9 @@ class CallTile(context: Context, attrs: AttributeSet?) : FrameLayout(context, at
         const val MOST_OF_ROOM = 0.86f
         const val UNDER_MOVIE = 0.1f
         const val FADE = 0.3f
+        const val FADE_OUTER = 0.14f
         const val ZOOM = 1.12f
-        const val STILL = 0.06f
+        const val STILL = 0.035f
         const val MOVE_MS = 380L
     }
 }

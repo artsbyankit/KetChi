@@ -19,20 +19,22 @@ code=$(($(sed -n 's/^code=//p' version.properties) + 1))
 printf '%s\n' "$old" | sed "s/^code=.*/code=$code/; s/^name=.*/name=$name/" > version.properties
 
 (cd rust && "$HOME/.cargo/bin/cargo" test --locked --quiet)
-./gradlew --console=plain --quiet lintRelease assembleRelease
+./gradlew --console=plain --quiet :app:lintRelease :app:assembleRelease :tv:assembleRelease
 # The same key as always, a higher number than before, not a test build, and nothing about whoever built it.
 password=$(sed -n 's/^password=//p' "$key/key.properties")
 check() {
     [ "$("$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')" = "$(cat "$key/fingerprint.txt")" ]
     about=$("$tools/aapt2" dump badging "$1")
-    grep -q "^package: name='app.ketchi' versionCode='$code' versionName='$name'" <<< "$about"
+    grep -q "^package: name='$3' versionCode='$code' versionName='$name'" <<< "$about"
     grep -q "^native-code: '$2'\$" <<< "$about"
     [ "$(grep -c application-debuggable <<< "$about" || true)" = 0 ]
     [ "$(unzip -p "$1" | LC_ALL=C grep -acF -e "$HOME" -e "$password" || true)" = 0 ]
 }
 built=app/build/outputs/apk/release
-check $built/app-arm64-v8a-release.apk arm64-v8a
-check $built/app-armeabi-v7a-release.apk armeabi-v7a
+check $built/app-arm64-v8a-release.apk arm64-v8a app.ketchi
+check $built/app-armeabi-v7a-release.apk armeabi-v7a app.ketchi
+tv=tv/build/outputs/apk/release/tv-release.apk
+check $tv "arm64-v8a' 'armeabi-v7a" app.ketchi.tv
 
 cp $built/app-arm64-v8a-release.apk "$apk"
 (cd .. && shasum -a 256 "KetChi-$name.apk" | tee "KetChi-$name.apk.sha256")
@@ -40,5 +42,6 @@ cp $built/app-arm64-v8a-release.apk "$apk"
 mkdir -p ../KetChi-github
 cp "$apk" ../KetChi-github/KetChi.apk
 cp $built/app-armeabi-v7a-release.apk ../KetChi-github/KetChi-32bit.apk
-(cd ../KetChi-github && for file in KetChi KetChi-32bit; do shasum -a 256 $file.apk > $file.apk.sha256; done)
+cp $tv ../KetChi-github/KetChi-TV.apk
+(cd ../KetChi-github && for file in KetChi KetChi-32bit KetChi-TV; do shasum -a 256 $file.apk > $file.apk.sha256; done)
 echo "KetChi $name (number $code) is ready: $(cd .. && pwd)/KetChi-$name.apk"

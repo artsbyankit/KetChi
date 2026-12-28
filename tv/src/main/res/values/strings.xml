@@ -1,0 +1,130 @@
+<resources>
+    <string name="app_name">KetChi</string>
+
+    <string name="start_text">Snuggle up. You both see it at the same second, however far apart you are.</string>
+    <!-- The same sentence as in the phone app. -->
+    <string name="about">Made for long-distance couples. Whenever you want to spend some time together, don\'t let the distance get in the way 💙</string>
+    <string name="start_title">Movie night\nfor two bunnies</string>
+    <string name="start_carry_on">Hop back in</string>
+    <string name="start_left">%1$s · %2$s left</string>
+    <string name="start_movies">Pick a movie</string>
+    <string name="start_connect">Connect</string>
+    <string name="start_connected">Connected 💙</string>
+
+    <string name="connect_title">Hop onto this TV</string>
+    <string-array name="connect_steps">
+        <item>Open KetChi on your phone</item>
+        <item>To use this TV yourself: \"Watch on a TV\"</item>
+        <item>As the partner: \"Type their code\"</item>
+    </string-array>
+    <string name="connect_qr">QR code with the same code</string>
+    <string name="pictures_title">Same three pictures, bunny?</string>
+    <string name="pictures_text">The other device has to show exactly these.</string>
+    <string name="pictures_yes">Yes, connect</string>
+    <string name="pictures_no">No</string>
+
+
+    <string name="start_phone_away">Hopped off for now</string>
+    <string name="connect_new">New code</string>
+    <string name="phone_title">Connected with this TV 💙</string>
+    <string name="phone_away">The other device hopped off for now. Open KetChi on it.</string>
+    <string name="phone_second">This TV is your phone\'s big screen, and your phone is the remote.</string>
+    <string name="phone_partner">You two bunnies snuggle up and watch from here.</string>
+    <string name="phone_done">Lovely</string>
+    <string name="phone_forget">Forget this connection</string>
+    <string name="phone_sure">Press again to forget it</string>
+    <string name="phone_forget_note">Only this TV forgets it. Do the same on the other device, too. You can connect again any time with a new code.</string>
+
+    <string name="partner_alone">Just you for now. Your bunny can hop in any time.</string>
+    <string name="partner_opening">Your bunny is opening the movie…</string>
+    <string name="partner_different">Your bunny has a different version of this movie</string>
+    <string name="partner_joined">Snuggled up together 💙</string>
+    <string name="partner_not_there">Waiting for your bunny…</string>
+    <string name="partner_asked">Asking your bunny for the movie…</string>
+    <string name="partner_gone">Your bunny hopped off. The movie goes on.</string>
+    <string name="partner_no_movie">Your bunny\'s device doesn\'t send the movie. A browser can\'t: then you both need the file.</string>
+    <string name="partner_sent">Your bunny can watch it now 💙</string>
+    <string name="movie_theirs">Your bunny\'s movie</string>
+
+    <string name="movies_title">Pick a movie to cuddle to</string>
+    <string name="movies_here">On this TV</string>
+    <string name="movies_partner">From your bunny</string>
+    <string name="movies_looking">Sniffing around for movies…</string>
+    <string name="movies_none">No movies in this burrow yet.\nPlug in a USB stick with a movie, then look again.</string>
+    <string name="movies_theirs_second">This TV is your phone\'s big screen and plays its own movies. Your bunny\'s movie plays on your phone.</string>
+    <string name="movies_theirs_web">Your bunny uses a browser, which can\'t send a movie. You both need the file.</string>
+    <string name="movies_theirs_none">Connect first, then your bunny\'s movie can play here.</string>
+    <string name="movies_again">Look again</string>
+    <string name="movies_ask">KetChi needs your OK to list the movies on this TV. The list stays here.</string>
+    <string name="movies_allow">Allow</string>
+    <string name="movies_settings">Please allow videos for KetChi in the TV\'s settings.</string>
+    <string name="minutes">%d min</string>
+    <string name="hours">%1$d h %2$d min</string>
+
+    <string name="player_loading">Loading…</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="movie_kept">The whole movie is snug on this TV now.</string>
+    <string name="still_ask">Still awake, bunny?  Press any button.</string>
+    <string name="still_paused">Paused at %s, so you don\'t miss a thing, sleepy bunny.</string>
+    <string name="still_partner">Your bunny may have fallen asleep 💤 Paused at %s.</string>
+    <string name="end_title">The end, bunnies 🐰💙</string>
+    <string name="end_together">You two watched %s together. Nose boop!</string>
+    <string name="end_alone">You watched %s. Next time with your bunny?</string>
+    <string name="end_another">One more, please</string>
+    <string name="end_again">Watch again</string>
+    <!-- The same as in the phone app. -->
+    <string name="picture_size">Change the picture size</string>
+    <string name="picture_fit">Fit</string>
+    <string name="picture_fill">Fill</string>
+    <string name="picture_stretch">Stretch</string>
+    <string name="player_languages">Subtitles and sound</string>
+    <string name="player_ends">Ends at %s</string>
+    <string name="languages_words">Subtitles</string>
+    <string name="languages_sound">Sound</string>
+    <string name="languages_file">From the movie\'s folder</string>
+    <string name="languages_off">Off</string>
+    <string name="languages_unknown">Unknown language</string>
+    <string name="player_back">Back 10 seconds</string>
+    <string name="player_forward">Forward 10 seconds</string>
+    <string name="player_unpin">Take down: %s</string>
+    <string name="player_say">Say something</string>
+    <string name="player_cannot">This TV can\'t play that movie, sorry bunny.</string>
+    <string name="player_holes">This movie isn\'t completely downloaded yet. A little patience, bunny.</string>
+    <string name="player_part">Only about %d%% of this movie is on this TV</string>
+    <string name="gap_looking">This file is damaged. Looking for what can still be played…</string>
+    <string name="gap_skipped">Skipped %s: this part of the file is damaged</string>
+    <string name="gap_end">The rest of this movie is missing. The file is damaged.</string>
+    <string name="seconds">%d s</string>
+    <string name="minutes_seconds">%1$d min %2$d s</string>
+    <string name="player_partly">This TV can\'t play the picture or the sound of that movie.</string>
+
+    <!-- The same as in the phone app. -->
+    <string name="react_love">Love</string>
+    <string name="react_happy">Happy</string>
+    <string name="react_funny">Funny</string>
+    <string name="react_cool">Cool</string>
+    <string name="react_sad">Sad</string>
+    <string name="react_scary">Scary</string>
+    <string name="react_bubbles">Bubbles</string>
+
+    <!-- The three used most, ready to send with one press. At most 100 letters each. -->
+    <string-array name="messages">
+        <item>Wait for me 🥺</item>
+        <item>Pause a sec? 🐰</item>
+        <item>I\'m here 💙</item>
+    </string-array>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_look">Look</string>
+    <string name="settings_motion">Animations</string>
+    <string name="look_dark">Dark</string>
+    <string name="look_dark_text">Cozy, like a burrow at night</string>
+    <string name="look_light">Light</string>
+    <string name="look_light_text">For sunny bunnies and bright rooms</string>
+    <string name="motion_normal">Normal</string>
+    <string name="motion_normal_text">All the little hops and wiggles</string>
+    <string name="motion_performance">Performance</string>
+    <string name="motion_performance_text">Only the sky moves, for slow TVs</string>
+    <string name="chosen">Chosen</string>
+</resources>

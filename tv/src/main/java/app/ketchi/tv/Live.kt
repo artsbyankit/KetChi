@@ -1,0 +1,254 @@
+package app.ketchi.tv
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import app.ketchi.Letter
+import app.ketchi.LinkState
+import app.ketchi.MovieInfo
+import app.ketchi.Party
+import app.ketchi.PhoneLink
+import app.ketchi.PlanResult
+import app.ketchi.Post
+import app.ketchi.Reach
+import app.ketchi.Status
+import app.ketchi.Tick
+import app.ketchi.updatePlan
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.Executors
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * The real connection to one phone, the same as between two phones. To that phone this TV is either the partner, or its
+ * owner's second screen: that depends on where the TV's code was typed. In the second case the phone says so, and may also
+ * use this TV like a remote. There is one for as long as KetChi runs. Main thread only.
+ */
+class Live private constructor(private val context: Context) : Post.Reader {
+    /** What happens on the screen because of the phone. */
+    interface Listener {
+        fun onReaction(reaction: Reaction) {}
+        fun onMessage(words: String) {}
+        fun onCommand(command: JSONObject) {}
+        fun onStateChanged() {}
+
+        /** On a second screen: whether the partner is watching as well, which only the phone knows. */
+        fun onTogether(on: Boolean) {}
+
+        /** The partner has probably fallen asleep, and the movie is paused at this place. */
+        fun onAsleep(at: Long) {}
+
+        /** Ten times a second while a room is open. */
+        fun onTick(tick: Tick) {}
+
+        /** Where our player is, for the phone. */
+        fun position() = 0L
+        fun isLoading() = false
+    }
+
+    val link = PhoneLink.of(context)
+    private val post = Post.of(context)
+    private val main = Handler(Looper.getMainLooper())
+    private val background = Executors.newSingleThreadExecutor()
+    private val prefs = context.getSharedPreferences("ketchi", Context.MODE_PRIVATE)
+    private val clientId = prefs.getString("clientId", null)
+        ?: UUID.randomUUID().toString().also { prefs.edit().putString("clientId", it).apply() }
+
+    var listener: Listener? = null
+    var state: LinkState = LinkState.Alone
+        private set
+    var party: Party? = null
+        private set
+    private var room = ""
+    private var running = false
+
+    /** The movie on the screen, as the phone needs to know it. */
+    var movie: MovieInfo? = null
+    var isWatching = false
+
+    /** What they have chosen, so that it can be kept here while it's watched. */
+    var theirs: MovieInfo? = null
+        private set
+
+    /** The name of the movie that the partner could send right now. */
+    val canSend get() = theirs?.name?.takeIf { isPhoneThere && !isSecondScreen && !partnerIsWeb }
+
+    /** The phone has KetChi open right now. */
+    var isPhoneThere = false
+        private set
+    var status = Status.CONNECTING
+        private set
+
+    val isPaired get() = state is LinkState.Paired
+    val reach get() = (state as? LinkState.Paired)?.reach
+
+    /** This TV belongs to the owner of that phone, rather than being the partner's. */
+    var isSecondScreen = prefs.getBoolean(SECOND, false)
+        private set(value) {
+            if (field == value) return
+            field = value
+            prefs.edit().putBoolean(SECOND, value).apply()
+        }
+
+    fun start() {
+        if (running) return
+        running = true
+        post.reader = this
+        post.start()
+        link.wake()
+        turn.run()
+        tell.run()
+    }
+
+    fun stop() {
+        running = false
+        main.removeCallbacks(turn)
+        main.removeCallbacks(tell)
+        post.reader = null
+        post.stop()
+        leave()
+    }
+
+    private val turn = object : Runnable {
+        override fun run() {
+            follow()
+            main.postDelayed(this, if (party != null) 100 else 300)
+        }
+    }
+
+    private fun follow() {
+        val new = link.state()
+        val changed = new != state
+        state = new
+        if (new !is LinkState.Paired) {
+            leave()
+            if (new is LinkState.Alone) isSecondScreen = false
+        } else if (new.room != room || party == null) {
+            leave()
+            // As the partner, only while a movie is open. Their phone would otherwise say that we're opening one.
+            if (isWatching || isSecondScreen) {
+                room = new.room
+                party = Party(new.address, new.room, clientId)
+            }
+        } else if (!isWatching && !isSecondScreen) {
+            leave()
+        }
+        if (changed) listener?.onStateChanged()
+        val party = party ?: return
+        val tick = party.tick(listener?.position() ?: 0, listener?.isLoading() ?: false)
+        status = tick.status
+        for (signal in party.takeSignals()) {
+            try {
+                receive(JSONObject(signal))
+            } catch (_: JSONException) {
+                // From a newer KetChi, perhaps.
+            }
+        }
+        party.takeMessage()?.let { listener?.onMessage(it) }
+        listener?.onTick(tick)
+    }
+
+    /** So the next movie begins as a new visit, and the phone sees that this one is over. */
+    fun leaveMovie() {
+        leave()
+        room = ""
+    }
+
+    private fun leave() {
+        party?.leave()
+        party = null
+        status = Status.CONNECTING
+    }
+
+    private fun receive(message: JSONObject) {
+        when (message.getString("type")) {
+            "react" -> Reaction.entries.find { it.name == message.getString("what") }?.let { listener?.onReaction(it) }
+            "ring" -> send("end") // a TV has no camera
+            "together" -> if (isSecondScreen) listener?.onTogether(message.optBoolean("on"))
+            "asleep" -> listener?.onAsleep(message.optLong("at"))
+            "remote" -> if (isSecondScreen) listener?.onCommand(message)
+        }
+    }
+
+    fun send(type: String, fill: JSONObject.() -> Unit = {}) {
+        party?.sendSignal(JSONObject().put("type", type).apply(fill).toString())
+    }
+
+    fun react(reaction: Reaction) = send("react") { put("what", reaction.name) }
+
+    fun say(words: String) {
+        post.send(Letter.SAY, words)
+    }
+
+    override fun onLetter(letter: Letter) {
+        when (letter.kind) {
+            Letter.SAY -> listener?.onMessage(letter.text)
+            SECOND -> isSecondScreen = letter.text == "on"
+        }
+    }
+
+    override fun onDelivered() {}
+
+    /** Lets the phone watch the movie that is only on this TV. */
+    fun offer(movie: Movie): Boolean {
+        val party = party ?: return false
+        return try {
+            val file = context.contentResolver.openFileDescriptor(movie.uri ?: return false, "r") ?: return false
+            val size = file.statSize
+            if (size <= 0) return file.close().let { false }
+            party.offerMovie(file.detachFd(), size)
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    /** A browser can't send its movie. */
+    var partnerIsWeb = false
+        private set
+
+    fun forget() {
+        isSecondScreen = false
+        partnerIsWeb = false
+        isPhoneThere = false
+        post.forget()
+        link.forgetPartner()
+    }
+
+    /** The phone's first screen shows whether we're here, and whether we are waiting in a movie. */
+    private val tell = object : Runnable {
+        override fun run() {
+            val now = state as? LinkState.Paired
+            val (movie, watching) = movie to isWatching
+            background.execute {
+                val plan = if (now == null || now.reach == Reach.OFFLINE) null
+                else (updatePlan(now.address, now.room, clientId, movie, null, watching) as? PlanResult.Known)?.plan
+                main.post {
+                    val could = canSend
+                    if (plan != null) theirs = plan.partnerMovie
+                    if (plan?.online == true) partnerIsWeb = plan.partnerIsWeb
+                    val there = plan?.online == true
+                    val changed = there != isPhoneThere
+                    isPhoneThere = there
+                    if (changed || could != canSend) listener?.onStateChanged()
+                }
+            }
+            main.postDelayed(this, TELL_MS)
+        }
+    }
+
+    companion object {
+        /** A letter with "on" from the phone whose second screen this is. The same word is in the phone app. */
+        const val SECOND = "secondScreen"
+        private const val TELL_MS = 2_000L
+
+        @Volatile
+        private var only: Live? = null
+
+        fun of(context: Context) = only ?: Live(context.applicationContext).also { only = it }
+    }
+}

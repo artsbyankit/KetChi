@@ -27,6 +27,7 @@ internal object Native {
     external fun askForMovie(party: Long)
     external fun partnerAsks(party: Long): Boolean
     external fun offerMovie(party: Long, file: Int, size: Long)
+    external fun passMovie(from: Long, to: Long, size: Long)
     external fun offeredSize(party: Long): Long
     external fun movieReader(party: Long): Long
     external fun readMovie(reader: Long, at: Long, waitMs: Long): ByteArray?
@@ -42,6 +43,9 @@ internal object Native {
 
     external fun fingerprint(file: Int): String?
     external fun chapters(file: Int): String?
+    external fun gaps(file: Int): String?
     external fun updatePlan(relayUrl: String, code: String, clientId: String, update: String): String?
+    external fun sendMail(relayUrl: String, code: String, clientId: String, letter: String): Int
+    external fun receiveMail(relayUrl: String, code: String, clientId: String, after: Long): String?
     external fun pickSubtitles(movie: String, files: Array<String>): Int
 }

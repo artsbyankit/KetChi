@@ -73,6 +73,9 @@ class Party(relayUrl: String, code: String, clientId: String) {
     fun offerMovie(file: Int, size: Long) =
         if (over) ParcelFileDescriptor.adoptFd(file).close() else Native.offerMovie(handle, file, size)
 
+    /** Whoever is with us in [to] gets the movie that we may stream here. Nothing is kept on this phone. */
+    fun passMovie(to: Party, size: Long) = if (over || to.over) Unit else Native.passMovie(handle, to.handle, size)
+
     /** The size of the partner's movie, once they let us stream it. */
     fun offeredSize(): Long? = (if (over) 0 else Native.offeredSize(handle)).takeIf { it > 0 }
 

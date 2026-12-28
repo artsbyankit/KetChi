@@ -1,13 +1,17 @@
 //! Relays play, pause and seek between two phones. It never sees the video.
 //! Phones long-poll for a snapshot of their room and POST actions to change it.
 
+// The same clock that the players use.
+#[path = "../../client/src/clock.rs"]
+mod clock;
 mod invite;
+mod mail;
 mod plans;
 mod signals;
 mod stream;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
@@ -65,11 +69,11 @@ impl Room {
     fn new() -> Self {
         Room {
             // Seeding seq with the clock keeps it increasing across relay restarts.
-            seq: watch::Sender::new(now()),
+            seq: watch::Sender::new(steady_now()),
             playing: false,
             position: None,
             movie: None,
-            at: now(),
+            at: steady_now(),
             members: HashMap::new(),
             subtitles: None,
             pinned: None,
@@ -80,7 +84,7 @@ impl Room {
     fn set(&mut self, playing: bool, position: i64) {
         self.playing = playing;
         self.position = Some(position);
-        self.at = now();
+        self.at = steady_now();
     }
 
     /// Someone has opened a movie. The first one decides where to begin; after that the room
@@ -149,7 +153,7 @@ impl Room {
             return;
         }
         if let (true, Some(position)) = (self.playing, self.position) {
-            self.set(false, position + now() - self.at);
+            self.set(false, position + steady_now() - self.at);
         }
         self.changed();
     }
@@ -402,6 +406,13 @@ async fn fetch_subtitles(
         .ok_or((StatusCode::NOT_FOUND, "not found"))
 }
 
+/// The time that everyone in a room goes by. It starts with the time of day but never jumps, as that does when a phone finds
+/// its network again: whoever had measured this clock before would then be behind or ahead.
+fn steady_now() -> i64 {
+    static START: OnceLock<i64> = OnceLock::new();
+    START.get_or_init(|| now() - clock::now()) + clock::now()
+}
+
 fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -415,7 +426,7 @@ pub fn app(poll_for: Duration, grace: Duration, plans: Arc<Plans>) -> Router {
         grace,
     };
     Router::new()
-        .route("/time", get(|| async { Json(Time { now: now() }) }))
+        .route("/time", get(|| async { Json(Time { now: steady_now() }) }))
         .route("/join/{code}", get(invite::page))
         .route("/rooms/{code}/{id}", get(poll).post(act))
         .route("/ice", get(|| async { Json(signals::ice_servers()) }))
@@ -442,5 +453,12 @@ pub fn app(poll_for: Duration, grace: Duration, plans: Arc<Plans>) -> Router {
                 .route("/plans/{code}/{id}", post(plans::update))
                 .layer(DefaultBodyLimit::max(2048))
                 .with_state(plans),
+        )
+        .merge(
+            Router::new()
+                .route("/mail/{code}/{id}", post(mail::send))
+                .route("/mail/{code}/{id}/{after}", get(mail::receive))
+                .layer(DefaultBodyLimit::max(mail::MAX_LETTER_BYTES))
+                .with_state(Arc::new(mail::Mail::new(poll_for))),
         )
 }

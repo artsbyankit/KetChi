@@ -12,9 +12,12 @@ use jni::objects::{JByteArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jbyteArray, jint, jintArray, jlong, jlongArray, jstring};
 use jni::JNIEnv;
 
-use ketchi_client::{fingerprint, update_plan, MovieReader, Party, PlanError, Status, Subtitles};
+use ketchi_client::{
+    fingerprint, receive_mail, send_mail, update_plan, MailError, MovieReader, Party, PlanError,
+    Status, Subtitles,
+};
 use ketchi_core::{
-    chapters, pick_subtitles, PlanUpdate, QualityChooser, SubtitleFormat, QUALITIES,
+    chapters, gaps, pick_subtitles, PlanUpdate, QualityChooser, SubtitleFormat, QUALITIES,
 };
 use ketchi_link::Link;
 
@@ -219,6 +222,18 @@ unsafe extern "system" fn Java_app_ketchi_Native_offerMovie(
     party(handle).offer_movie(size.max(0) as u64, Arc::new(read));
 }
 
+/// The partner in one room gets the movie that we may stream in another.
+#[no_mangle]
+unsafe extern "system" fn Java_app_ketchi_Native_passMovie(
+    _: JNIEnv,
+    _: JObject,
+    from: jlong,
+    to: jlong,
+    size: jlong,
+) {
+    party(from).pass_movie(party(to), size.max(0) as u64);
+}
+
 /// Returns 0 if the partner hasn't offered to stream.
 #[no_mangle]
 unsafe extern "system" fn Java_app_ketchi_Native_offeredSize(
@@ -419,6 +434,40 @@ unsafe extern "system" fn Java_app_ketchi_Native_chapters(
         .map_or(std::ptr::null_mut(), |text| text.into_raw())
 }
 
+/// The damaged places of an MKV or WebM file as JSON. This can take a while. `file` stays open and belongs to the caller.
+#[no_mangle]
+unsafe extern "system" fn Java_app_ketchi_Native_gaps(
+    env: JNIEnv,
+    _: JObject,
+    file: jint,
+) -> jstring {
+    let file = ManuallyDrop::new(File::from_raw_fd(file));
+    gaps(&*file, |file, at| next_data(file, at))
+        .ok()
+        .and_then(|found| serde_json::to_string(&found).ok())
+        .and_then(|found| env.new_string(found).ok())
+        .map_or(std::ptr::null_mut(), |text| text.into_raw())
+}
+
+/// Files that were never filled have gigabytes of nothing in them, which Android can skip at once.
+#[cfg(target_os = "android")]
+fn next_data(file: &File, at: u64) -> u64 {
+    let found = unsafe {
+        libc::lseek64(
+            std::os::fd::AsRawFd::as_raw_fd(file),
+            at as i64,
+            libc::SEEK_DATA,
+        )
+    };
+    u64::try_from(found).unwrap_or(at)
+}
+
+/// Only for the tests, which run on a computer.
+#[cfg(not(target_os = "android"))]
+fn next_data(_: &File, at: u64) -> u64 {
+    at
+}
+
 /// Waits for the network. Takes a `PlanUpdate` and returns a `Plan` with `match` added, both as
 /// JSON, or "full", or null when offline.
 #[no_mangle]
@@ -451,13 +500,58 @@ extern "system" fn Java_app_ketchi_Native_updatePlan(
         .map_or(std::ptr::null_mut(), |answer| answer.into_raw())
 }
 
+/// 0: sent, 1: offline, 2: the partner's KetChi is too old for letters.
+#[no_mangle]
+extern "system" fn Java_app_ketchi_Native_sendMail(
+    mut env: JNIEnv,
+    _: JObject,
+    relay_url: JString,
+    code: JString,
+    client_id: JString,
+    letter: JString,
+) -> jint {
+    let all = [&relay_url, &code, &client_id, &letter].map(|part| text(&mut env, part));
+    let [Some(relay_url), Some(code), Some(client_id), Some(letter)] = all else {
+        return 1;
+    };
+    match send_mail(&relay_url, &code, &client_id, &letter) {
+        Ok(()) => 0,
+        Err(MailError::Offline) => 1,
+        Err(MailError::Unknown) => 2,
+    }
+}
+
+/// A JSON list of letters, "old" if the partner's KetChi is too old for them, or null when offline.
+#[no_mangle]
+extern "system" fn Java_app_ketchi_Native_receiveMail(
+    mut env: JNIEnv,
+    _: JObject,
+    relay_url: JString,
+    code: JString,
+    client_id: JString,
+    after: jlong,
+) -> jstring {
+    let all = [&relay_url, &code, &client_id].map(|part| text(&mut env, part));
+    let [Some(relay_url), Some(code), Some(client_id)] = all else {
+        return std::ptr::null_mut();
+    };
+    let answer = match receive_mail(&relay_url, &code, &client_id, after) {
+        Ok(letters) => serde_json::to_string(&letters).ok(),
+        Err(MailError::Unknown) => Some("old".to_owned()),
+        Err(MailError::Offline) => None,
+    };
+    answer
+        .and_then(|answer| env.new_string(answer).ok())
+        .map_or(std::ptr::null_mut(), |answer| answer.into_raw())
+}
+
 /// # Safety
 /// `link` must come from `startLink`, which lasts as long as the app.
 unsafe fn link<'a>(link: jlong) -> &'a Link {
     &*(link as *const Link)
 }
 
-/// Returns 0 if the phone's storage doesn't work. Call it once: `context` is kept for good.
+/// Returns 0 if the phone's storage doesn't work. Call it once for every folder: `context` is kept for good.
 #[no_mangle]
 unsafe extern "system" fn Java_app_ketchi_Native_startLink(
     mut env: JNIEnv,
@@ -473,11 +567,15 @@ unsafe extern "system" fn Java_app_ketchi_Native_startLink(
         return 0;
     };
     // Looking up addresses needs to ask Android for its settings.
-    ndk_context::initialize_android_context(
-        vm.get_java_vm_pointer().cast(),
-        context.as_raw().cast(),
-    );
-    std::mem::forget(context);
+    // There may be a second link, to a TV.
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        ndk_context::initialize_android_context(
+            vm.get_java_vm_pointer().cast(),
+            context.as_raw().cast(),
+        );
+        std::mem::forget(context);
+    });
     Link::start(folder.as_ref()).map_or(0, |link| Box::into_raw(Box::new(link)) as jlong)
 }
 
@@ -519,6 +617,7 @@ unsafe extern "system" fn Java_app_ketchi_Native_linkDo(
         3 => link.answer(false),
         4 => link.cancel(),
         5 => link.forget_partner(),
+        7 => link.new_code(),
         _ => link.network_changed(),
     }
 }

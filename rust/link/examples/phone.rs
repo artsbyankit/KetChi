@@ -1,5 +1,5 @@
 //! Plays a second phone on a computer: `cargo run -p ketchi-link --example phone -- FOLDER`.
-//! Then type `invite`, `join CODE`, `yes`, `no`, `cancel` or `forget`.
+//! Then type `invite`, `new`, `join CODE`, `yes`, `no`, `cancel` or `forget`.
 
 use std::io::BufRead;
 use std::time::Duration;
@@ -33,6 +33,7 @@ fn main() {
         let line = line.unwrap();
         match line.split_once(' ').unwrap_or((&line, "")) {
             ("invite", _) => link.invite(),
+            ("new", _) => link.new_code(),
             ("join", code) => link.join(code),
             ("yes", _) => link.answer(true),
             ("no", _) => link.answer(false),

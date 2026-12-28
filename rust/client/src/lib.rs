@@ -4,12 +4,14 @@
 //! back what the player should do. All networking happens on a background thread.
 
 mod clock;
+mod mail;
 mod plan;
 mod signals;
 mod stream;
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ketchi_core::{
@@ -21,6 +23,7 @@ use tokio::sync::{mpsc, Notify};
 
 pub use stream::{MovieReader, ReadMovie};
 
+pub use mail::{receive_mail, send_mail, MailError};
 pub use plan::{fingerprint, update_plan, PlanError};
 
 const POLL_TIMEOUT: Duration = POLL_HOLD.saturating_add(Duration::from_secs(5));
@@ -112,6 +115,8 @@ struct Shared {
     /// How many of our own are still on their way.
     signals_unsent: usize,
     ice_servers: Vec<IceServer>,
+    /// We are saying goodbye. Asking for news now would bring us back into the room.
+    leaving: bool,
 }
 
 impl Shared {
@@ -155,6 +160,10 @@ impl Shared {
         }
     }
 }
+
+/// How long someone passing a movie on waits for a piece, before the partner has to ask again.
+const PASS_WAIT: Duration = Duration::from_millis(500);
+const PASS_TRIES: u32 = 40;
 
 pub struct Party {
     shared: Arc<Mutex<Shared>>,
@@ -255,6 +264,30 @@ impl Party {
         lock(&self.shared).offer = Some((read, size));
         let _ = self.actions.send(Queued::new(Action::Offer { size }));
         self.offered.notify_one();
+    }
+
+    /// Hands the movie that we may stream here on to someone in another room, without keeping it. For a phone between
+    /// its own TV and the partner.
+    pub fn pass_movie(&self, to: &Party, size: u64) {
+        // One piece at a time: a reader answers only its latest question.
+        let reader = Mutex::new(self.movie_reader());
+        to.offer_movie(
+            size,
+            Arc::new(move |from, length| {
+                let reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut content = Vec::with_capacity(length);
+                let mut patience = PASS_TRIES;
+                while content.len() < length && from + (content.len() as u64) < size {
+                    match reader.read(from + content.len() as u64, PASS_WAIT) {
+                        Some(part) => content.extend(part),
+                        None if patience == 0 => return Err(io::ErrorKind::TimedOut.into()),
+                        None => patience -= 1,
+                    }
+                }
+                content.truncate(length);
+                Ok(content)
+            }),
+        );
     }
 
     /// The size of the partner's movie, once they let us stream it.
@@ -485,6 +518,9 @@ impl Connection {
             .json()
             .await?;
 
+        if lock(&self.shared).leaving {
+            return std::future::pending().await; // it ends together with the goodbye
+        }
         let mut forgotten = Vec::new();
         {
             let mut shared = lock(&self.shared);
@@ -568,6 +604,7 @@ impl Connection {
                     }
                 };
                 let _ = tokio::time::timeout(LAST_WORDS, sent).await;
+                lock(&self.shared).leaving = true;
                 let _ = self.post(&Action::Leave).await; // if this fails, the relay notices by itself
                 return;
             }

@@ -1,0 +1,14 @@
+<resources>
+    <color name="text">#141414</color>
+    <color name="quiet">#B3141414</color>
+    <color name="near">#141414</color>
+    <color name="on_near">#FFFFFF</color>
+    <color name="pill">#14141414</color>
+    <color name="chosen">#29141414</color>
+    <color name="accent">#141414</color>
+    <color name="tile">#ECECEF</color>
+    <color name="logo_back">#FFFFFF</color>
+    <color name="logo_eyes">#262626</color>
+    <color name="sample_back">#F9B8B9</color>
+    <color name="on_sample">#262626</color>
+</resources>

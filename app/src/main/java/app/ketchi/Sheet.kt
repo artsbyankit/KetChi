@@ -24,6 +24,14 @@ class Sheet(activity: Activity, title: String, text: String? = null) :
         return this
     }
 
+    private var side = false
+
+    /** Beside the movie, which stays visible and goes on. */
+    fun atSide(): Sheet {
+        side = true
+        return this
+    }
+
     fun show() {
         dialog.setContentView(root)
         val window = dialog.window ?: return
@@ -32,6 +40,11 @@ class Sheet(activity: Activity, title: String, text: String? = null) :
         // The shorter side, as the screen may still be turning.
         val room = minOf(screen.widthPixels, screen.heightPixels)
         window.setLayout(minOf(room, (MAX_WIDTH * screen.density).toInt()), WRAP_CONTENT)
+        if (side && screen.widthPixels > screen.heightPixels) {
+            window.setGravity(Gravity.END or Gravity.CENTER_VERTICAL)
+            window.setLayout((SIDE_WIDTH * screen.density).toInt(), WRAP_CONTENT)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        }
         val typing = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         @Suppress("DEPRECATION") // its replacement needs Android 11
         if (field != null) window.setSoftInputMode(typing or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -46,10 +59,13 @@ class Sheet(activity: Activity, title: String, text: String? = null) :
         } else {
             dialog.show()
         }
+        Motion.giveLife(root)
+        Motion.flowIn(root.findViewById(R.id.items), delay = 60)
         field?.requestFocus()
     }
 
     private companion object {
         const val MAX_WIDTH = 480
+        const val SIDE_WIDTH = 340
     }
 }

@@ -1,0 +1,25 @@
+<resources>
+    <!-- The logo's own colours, as in the phone app. They are the same in both looks. -->
+    <color name="blue">#93B6E7</color>
+    <color name="pink">#F9B8B9</color>
+    <color name="heart">#7CCBF5</color>
+    <color name="white">#FFFFFF</color>
+    <color name="on_pastel">#262626</color>
+
+    <!-- The sky changes its colour, so everything on it is black and white. Sky blue is for hearts, pink for small accents. -->
+    <!-- The dark look, which is what everybody starts with. The light one is in values-notnight. The sky itself is painted:
+         sky.jpg, and sky_low.jpg behind the movies. -->
+    <color name="text">#FFFFFF</color>
+    <color name="quiet">#B8FFFFFF</color>
+    <!-- What the remote is on, and the words on it. -->
+    <color name="near">#FFFFFF</color>
+    <color name="on_near">#141414</color>
+    <color name="pill">#24FFFFFF</color>
+    <color name="chosen">#47FFFFFF</color>
+    <color name="accent">#FFFFFF</color>
+    <color name="tile">#1A1A1A</color>
+    <color name="logo_back">#141414</color>
+    <color name="logo_eyes">#FFFFFF</color>
+    <color name="sample_back">#B3101014</color>
+    <color name="on_sample">#F9B8B9</color>
+</resources>

@@ -109,6 +109,11 @@ KetChi accepts `ACTION_VIEW` with a `content://` video, for example from Bandwid
 `FLAG_GRANT_READ_URI_PERMISSION`. Subtitle files can come along as further `ClipData` items; subtitles inside the
 movie file are found by themselves.
 
+## Trying something quickly
+
+`./gradlew :app:assembleTrial -Pquick` builds the Rust part only for 64-bit phones and with fewer optimisations. If only Kotlin changed,
+`-x buildRust` leaves the Rust part out. Releases always go through `release.sh`, which builds everything properly.
+
 ## After changing a library
 
 Run `python3 docs/licences.py`. It writes `THIRD-PARTY-LICENSES.txt` again.

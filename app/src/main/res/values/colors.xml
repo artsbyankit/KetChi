@@ -24,7 +24,9 @@
     <color name="on_ink">#FFFFFF</color>
     <color name="ripple">#1F141414</color>
     <color name="accent">#1951FC</color>
+    <color name="chat_page">#FFFFFF</color>
     <color name="popup">#FFFFFF</color>
     <!-- Behind "online", on the gradient. -->
     <color name="partner_pill">#B3FFFFFF</color>
+    <color name="icon">#1F6FE5</color>
 </resources>

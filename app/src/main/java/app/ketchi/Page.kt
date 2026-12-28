@@ -4,7 +4,6 @@ import android.app.Activity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -39,7 +38,7 @@ fun View.padForSystemBars() {
 }
 
 /** The pages that are open, with the newest in front. */
-class Pages(val activity: Activity, private val host: ViewGroup, private val changed: () -> Unit) {
+class Pages(val activity: Activity, private val host: ViewGroup, private val home: View, private val changed: () -> Unit) {
     val inflater: LayoutInflater get() = activity.layoutInflater
     private val open = mutableListOf<View>()
     val isEmpty get() = open.isEmpty()
@@ -52,25 +51,45 @@ class Pages(val activity: Activity, private val host: ViewGroup, private val cha
         host.addView(page)
         ViewCompat.requestApplyInsets(page)
         open += page
+        Motion.giveLife(page.findViewById(R.id.content))
+        page.alpha = 0f
         if (old != null) {
-            host.removeView(old)
+            // The next step of the same thing: it melts into the new one.
+            page.animate().alpha(1f).setDuration(220).withEndAction { host.removeView(old) }
         } else {
-            page.alpha = 0f
-            page.translationX = host.width * 0.2f
-            page.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator(2f))
+            val items = page.findViewById<ViewGroup>(R.id.items)
+            page.translationX = host.width * 0.25f
+            page.animate().alpha(1f).translationX(0f).setDuration(420).setInterpolator(Motion.GLIDE)
+            Motion.flowIn(items.parent as ViewGroup, delay = 40)
+            Motion.flowIn(items, delay = 90)
+            behind()?.animate()?.translationX(-host.width * 0.12f)?.alpha(0.4f)?.setDuration(420)?.interpolator = Motion.GLIDE
         }
         changed()
     }
 
     fun back() {
+        behind()?.let(::bringBack)
         val page = open.removeLastOrNull() ?: return
-        page.animate().alpha(0f).translationX(host.width * 0.2f).setDuration(180).withEndAction { host.removeView(page) }
+        page.animate().alpha(0f).translationX(host.width * 0.3f).setDuration(260).setInterpolator(Motion.GLIDE)
+            .withEndAction { host.removeView(page) }
         changed()
     }
 
     fun closeAll() {
+        val pages = open.toList()
         open.clear()
-        host.removeAllViews()
+        bringBack(home)
+        for (page in pages) {
+            page.isClickable = false
+            page.animate().alpha(0f).scaleX(0.96f).scaleY(0.96f).setDuration(200).withEndAction { host.removeView(page) }
+        }
         changed()
+    }
+
+    /** What the newest page covers. */
+    private fun behind(): View? = if (open.size > 1) open[open.size - 2] else home
+
+    private fun bringBack(view: View) {
+        view.animate().translationX(0f).alpha(1f).setDuration(320).interpolator = Motion.GLIDE
     }
 }

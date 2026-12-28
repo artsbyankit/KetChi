@@ -118,3 +118,27 @@ async fn a_wrong_code_finds_nobody() {
     })
     .await;
 }
+
+/// Needs no internet: the code is on the screen before anything is looked up.
+#[tokio::test]
+async fn the_code_stays_until_a_new_one_is_wanted() {
+    let place = folder("code");
+    let code = |state| match state {
+        State::Inviting { code } => Some(code),
+        _ => None,
+    };
+    let link = Link::start(&place).unwrap();
+    link.invite();
+    let first = wait(&link, 5, code).await;
+    link.cancel();
+    wait(&link, 5, |state| (state == State::Alone).then_some(())).await;
+    link.invite();
+    assert_eq!(wait(&link, 5, code).await, first);
+
+    link.new_code();
+    let second = wait(&link, 5, |state| code(state).filter(|code| *code != first)).await;
+    drop(link);
+    let link = Link::start(&place).unwrap();
+    link.invite();
+    assert_eq!(wait(&link, 5, code).await, second);
+}

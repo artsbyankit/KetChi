@@ -3,7 +3,9 @@ package app.ketchi
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -14,6 +16,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.animation.LinearInterpolator
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -56,9 +59,19 @@ abstract class Contents<T : Contents<T>>(
         return view
     }
 
+    /** A small heading above the next few items. */
+    fun section(title: Int): T {
+        add<TextView>(R.layout.section).setText(title)
+        return this as T
+    }
+
     /** One choice from a list. With [stay], choosing it doesn't close the list. */
-    fun item(title: String, detail: String? = null, stay: Boolean = false, chosen: () -> Unit): T {
+    fun item(title: String, detail: String? = null, stay: Boolean = false, icon: Int = 0, chosen: () -> Unit): T {
         val button = add<Button>(R.layout.sheet_item)
+        if (icon != 0) {
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+            button.compoundDrawablePadding = (18 * activity.resources.displayMetrics.density).toInt()
+        }
         button.showRow(title, detail)
         button.setOnClickListener {
             if (!stay) close()
@@ -68,7 +81,7 @@ abstract class Contents<T : Contents<T>>(
     }
 
     fun item(title: Int, stay: Boolean = false, chosen: () -> Unit) =
-        item(activity.getString(title), null, stay, chosen)
+        item(activity.getString(title), null, stay, chosen = chosen)
 
     /** A choice with a picture, which may arrive later through the returned function. */
     fun pictureItem(
@@ -86,28 +99,20 @@ abstract class Contents<T : Contents<T>>(
             if (!stay) close()
             chosen()
         }
-        return { if (it != null) picture.setImageBitmap(it) }
+        return {
+            if (it != null) {
+                picture.setImageBitmap(it)
+                picture.imageAlpha = 0
+                ValueAnimator.ofInt(0, 255).setDuration(350).apply { addUpdateListener { now -> picture.imageAlpha = now.animatedValue as Int } }.start()
+            }
+        }
     }
 
     /** The small feelings to send, side by side. */
     fun reactions(chosen: (Reaction) -> Unit): T {
         val row = add<LinearLayout>(R.layout.reaction_row)
         for (reaction in Reaction.entries) {
-            val view = if (reaction.sign == null) {
-                ImageView(activity).apply {
-                    setImageResource(reaction.picture ?: R.drawable.bubbles)
-                    scaleType = ImageView.ScaleType.CENTER
-                }
-            } else {
-                TextView(activity).apply {
-                    text = reaction.sign
-                    setTextColor(activity.getColor(R.color.text)) // a see-through colour would fade the pictures too
-                    textSize = 26f
-                    gravity = Gravity.CENTER
-                }
-            }
-            view.contentDescription = activity.getString(reaction.title)
-            view.setBackgroundResource(R.drawable.round_ripple)
+            val view = sign(activity, reaction)
             view.setOnClickListener {
                 close()
                 chosen(reaction)
@@ -119,27 +124,58 @@ abstract class Contents<T : Contents<T>>(
 
     /** A line in large letters, such as the party code. */
     fun large(words: String): T {
-        add<TextView>(R.layout.large_text).text = words
+        val view = add<TextView>(R.layout.large_text)
+        view.text = words
+        view.post { Motion.pop(view, delay = 160, from = 0.5f) }
+        return this as T
+    }
+
+    /** Something that isn't in any other list. */
+    fun custom(view: View): T {
+        items.addView(view)
+        return this as T
+    }
+
+    /** For the other phone's camera. */
+    fun qrCode(words: String): T {
+        val view = add<ImageView>(R.layout.qr_code)
+        view.setImageDrawable(BitmapDrawable(activity.resources, QrCode.picture(words)).apply { isFilterBitmap = false })
+        view.clipToOutline = true
         return this as T
     }
 
     /** Something to type. The answer goes to [done], which returns whether it's any good. */
-    fun field(value: String, hint: Int, type: Int, button: Int, done: (String) -> Boolean): T {
+    fun field(value: String, hint: Int, type: Int, button: Int, stay: Boolean = false, done: (String) -> Boolean): T {
         val field = add<EditText>(R.layout.sheet_field)
         this.field = field
         field.inputType = InputType.TYPE_CLASS_TEXT or type
         field.setHint(hint)
         field.setText(value)
         field.setSelection(field.length())
-        val finish = { if (done(field.text.toString().trim())) close() }
+        var taken = false // the keyboard's key can arrive twice
+        val finish = {
+            if (!taken && done(field.text.toString().trim())) {
+                taken = true
+                if (stay) field.windowInsetsController?.hide(WindowInsets.Type.ime()) else close()
+            }
+        }
         field.setOnEditorActionListener { _, action, key ->
             val enter = key?.keyCode == KeyEvent.KEYCODE_ENTER && key.action == KeyEvent.ACTION_DOWN
             if (action == EditorInfo.IME_ACTION_DONE || enter) finish()
             true
         }
-        primary.show(activity.getString(button))
-        primary.setOnClickListener { finish() }
+        // Below a list it would slide out of reach, so there it stays with the field.
+        val confirm = if (stay) add<Button>(R.layout.field_button) else primary
+        confirm.show(activity.getString(button))
+        confirm.setOnClickListener { finish() }
         return this as T
+    }
+
+    /** The main button answers in its own place for a moment. */
+    fun answer(words: Int) {
+        val before = primary.text
+        Motion.say(primary, activity.getString(words))
+        primary.postDelayed({ Motion.say(primary, before) }, 1_800)
     }
 
     fun primary(words: Int, stay: Boolean = false, chosen: () -> Unit) = button(primary, words, stay, chosen)
@@ -194,8 +230,28 @@ abstract class Contents<T : Contents<T>>(
         return this as T
     }
 
-    private companion object {
-        const val FULL = 10_000 // where a ClipDrawable shows everything
-        const val HOLD_MS = 2_500L
+    companion object {
+        private const val FULL = 10_000 // where a ClipDrawable shows everything
+        private const val HOLD_MS = 2_500L
+
+        /** A button that shows a small feeling. */
+        fun sign(context: Context, reaction: Reaction): View {
+            val view = if (reaction.sign == null) {
+                ImageView(context).apply {
+                    setImageResource(reaction.picture ?: R.drawable.bubbles)
+                    scaleType = ImageView.ScaleType.CENTER
+                }
+            } else {
+                TextView(context).apply {
+                    text = reaction.sign
+                    setTextColor(context.getColor(R.color.text)) // a see-through colour would fade the pictures too
+                    textSize = 26f
+                    gravity = Gravity.CENTER
+                }
+            }
+            view.contentDescription = context.getString(reaction.title)
+            view.setBackgroundResource(R.drawable.round_ripple)
+            return view
+        }
     }
 }

@@ -12,7 +12,9 @@
     <color name="on_ink">#141414</color>
     <color name="ripple">#33FFFFFF</color>
     <color name="accent">#93B6E7</color>
+    <color name="chat_page">#101012</color>
     <color name="popup">#161616</color>
     <!-- Behind "online", on the gradient. -->
     <color name="partner_pill">#8C141414</color>
+    <color name="icon">#7CCBF5</color>
 </resources>
