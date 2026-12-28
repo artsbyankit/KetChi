@@ -207,6 +207,8 @@
     <string name="partner_offline">Your bunny hopped off for now</string>
     <string name="partner_away">Your bunny left KetChi for a moment</string>
     <string name="waiting_for_offer">Waiting for your bunny to share the movie…</string>
+    <string name="lighter_making">Your bunny\'s internet is slow, so your phone sends a smaller picture. Keep it on the charger.</string>
+    <string name="lighter_here">Slow internet, so you get a smaller picture now. It keeps going.</string>
     <string name="loading_more">Slow internet. A little more, bunny…</string>
     <string name="share_no">Not now</string>
     <string name="leave">Leave the movie</string>

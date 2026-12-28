@@ -1,5 +1,9 @@
 # What changed
 
+## 0.2.2
+
+- Better on slow internet: when the movie comes too slowly, your bunny's phone sends a smaller picture instead, by itself. It needs about a third of the speed, and jumping still works
+
 ## 0.2.1
 
 - Find subtitles online, on the phone and on the TV: 5 a day for free, without an account. The ones made for your file come first

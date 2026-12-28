@@ -490,3 +490,39 @@ async fn call_messages_arrive_once_and_in_order() {
     assert!(a.take_signals().is_empty());
     assert!(!a.ice_servers().is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_smaller_copy_is_offered_nothing_comes_from_the_original() {
+    let url = slow_link(start_relay().await, Duration::from_millis(75)).await;
+    let (host, guest) = (Phone::join(&url, 1), Phone::join(&url, 2));
+    host.party.opened(7_200_000, 0);
+    guest.party.ask_for_movie();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let of = |what: u8| Arc::new(move |_: u64, length: usize| Ok(vec![what; length]));
+    host.party.offer_movie(20_000_000, of(1));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let reader = guest.party.movie_reader();
+    let read = move |at: u64| loop {
+        if let Some(part) = reader.read(at, Duration::from_millis(100)) {
+            return part[0];
+        }
+    };
+    let read = tokio::task::spawn_blocking(move || {
+        assert_eq!(read(0), 1);
+        assert_eq!(read(600_000), 1);
+        read
+    })
+    .await
+    .unwrap();
+
+    host.party.offer_movie(10_000_000, of(2));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(guest.party.offered_size(), Some(10_000_000));
+    tokio::task::spawn_blocking(move || {
+        for at in [0, 600_000, 1_200_000, 5_000_000] {
+            assert_eq!(read(at), 2, "a piece of the original at {at}");
+        }
+    })
+    .await
+    .unwrap();
+}

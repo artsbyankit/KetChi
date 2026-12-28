@@ -222,6 +222,66 @@ unsafe extern "system" fn Java_app_ketchi_Native_offerMovie(
     party(handle).offer_movie(size.max(0) as u64, Arc::new(read));
 }
 
+/// Where each part of a smaller copy begins in what the partner reads. A part is never this long.
+const PART_SLOT: u64 = 64 * 1024 * 1024;
+/// A part may still be in the making. The partner's phone asks again after twenty seconds.
+const PART_WAIT: std::time::Duration = std::time::Duration::from_secs(18);
+
+/// Reads `length` bytes of a smaller copy, whose parts LighterCopy.kt puts into `folder` when they are ready. Every part begins
+/// with its length. Behind its end there is nothing.
+fn read_part(folder: &std::path::Path, from: u64, length: usize) -> std::io::Result<Vec<u8>> {
+    let (part, at) = (from / PART_SLOT, from % PART_SLOT);
+    let file = folder.join(format!("{part}.mp4"));
+    let began = std::time::Instant::now();
+    if !file.exists() {
+        std::fs::write(folder.join("want"), part.to_string())?;
+    }
+    let file = loop {
+        match File::open(&file) {
+            Ok(file) => break file,
+            Err(_) if began.elapsed() < PART_WAIT && folder.exists() => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(error) => return Err(error),
+        }
+    };
+    let size = file.metadata()?.len();
+    let mut content = Vec::with_capacity(length);
+    let mut at = at;
+    if at < 8 {
+        content.extend(&size.to_le_bytes()[at as usize..]);
+        at = 8;
+    }
+    let left = (size + 8).saturating_sub(at).min((length - content.len()) as u64) as usize;
+    let begin = content.len();
+    content.resize(begin + left, 0);
+    file.read_exact_at(&mut content[begin..], at - 8)?;
+    if at == 8 {
+        // Whoever reads the beginning goes on to the next part soon, so it should be made in time.
+        std::fs::write(folder.join("want"), part.to_string())?;
+    }
+    Ok(content)
+}
+
+/// Offers a smaller copy of the movie instead, in `parts` parts.
+#[no_mangle]
+unsafe extern "system" fn Java_app_ketchi_Native_offerLighter(
+    mut env: JNIEnv,
+    _: JObject,
+    handle: jlong,
+    folder: JString,
+    parts: jint,
+) {
+    let Some(folder) = text(&mut env, &folder).map(std::path::PathBuf::from) else {
+        return;
+    };
+    let size = parts.max(0) as u64 * PART_SLOT;
+    party(handle).offer_movie(
+        size,
+        Arc::new(move |from, length| read_part(&folder, from, length)),
+    );
+}
+
 /// The partner in one room gets the movie that we may stream in another.
 #[no_mangle]
 unsafe extern "system" fn Java_app_ketchi_Native_passMovie(

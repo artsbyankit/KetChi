@@ -467,7 +467,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (party != null) lookForSecrets()
                 if (party != null) ui.subtitles.second = second?.at(player.currentPosition).orEmpty()
-                if (party != null && player is VlcPlayer) ui.subtitles.say(linesForVlc()?.at(player.currentPosition).orEmpty())
+                if (party != null && (player is VlcPlayer || lighterParts > 0)) ui.subtitles.say(linesForVlc()?.at(player.currentPosition).orEmpty())
                 if (ui.chatPanel.isOpen) ui.chatPanel.showWaiting(post.isWaiting)
                 delay(if (party != null) 100 else if (seen) 250 else 2_000)
             }
@@ -2627,6 +2627,10 @@ class MainActivity : ComponentActivity() {
         still.sign(SystemClock.elapsedRealtime())
         call?.onDrawing = ui.drawing::follow
         call?.onHand = ui.hands::follow
+        askedLighterAt = 0
+        lighterParts = 0
+        call?.onAskLighter = ::makeLighter
+        call?.onLighter = ::takeLighter
         call?.onCount = { on -> if (on) countDown(ours = false) else ui.count.stop() }
         counted = false
         call?.onProblem = ::toast
@@ -2709,6 +2713,80 @@ class MainActivity : ComponentActivity() {
      * A streamed movie can run out on a slow connection. Pause for both until there's enough again;
      * otherwise this phone would keep jumping ahead to catch up and miss scenes.
      */
+    // ---- A smaller copy, when the internet is too slow for the original ----
+
+    private var askedLighterAt = 0L
+    private var lighterParts = 0
+    private var lighterCopy: LighterCopy? = null
+
+    /** The movie has to come faster than it plays, or it would stop again and again. */
+    private fun askForLighter() {
+        val movie = partnerMovie ?: return
+        if (askedLighterAt > 0 || lighterParts > 0) return
+        val length = planCard.partnerMovie?.duration?.takeIf { it > 60_000 } ?: return
+        val size = party?.offeredSize() ?: return
+        val needs = size * 8_000 / length
+        val speed = movie.speed ?: return
+        if (needs < LIGHTER_FROM || speed > needs * 5 / 4) return
+        askedLighterAt = SystemClock.elapsedRealtime() // an older KetChi doesn't answer, and then nothing changes
+        call?.askForLighter()
+    }
+
+    /** Ours is the phone with the movie. */
+    private fun makeLighter() {
+        val uri = movie?.takeUnless { streaming } ?: return
+        val party = party ?: return
+        val length = player.duration
+        if (lighterCopy != null || length <= 0) return
+        val copy = LighterCopy(applicationContext, uri, length) {
+            runOnUiThread {
+                // This phone can't make one of this movie. They get the original again.
+                dropLighter()
+                if (this.party !== party) return@runOnUiThread
+                shareMovie(party)
+                call?.sayLighter(0)
+            }
+        }
+        lighterCopy = copy
+        party.offerLighter(copy.folder.path, copy.count)
+        call?.sayLighter(copy.count)
+        toast(R.string.lighter_making)
+    }
+
+    private fun dropLighter() {
+        lighterCopy?.close()
+        lighterCopy = null
+    }
+
+    /** Theirs is. The same place goes on with the other picture. */
+    private fun takeLighter(parts: Int) {
+        val party = party ?: return
+        val uri = watched ?: return
+        val length = planCard.partnerMovie?.duration ?: player.duration
+        if (!streaming || parts == lighterParts || length <= 0) return
+        lifecycleScope.launch {
+            // The word may be here before the offer itself.
+            for (tries in 0 until 50) {
+                val size = party.offeredSize() ?: 0
+                if ((size == parts * LIGHTER_SLOT) == (parts > 0)) break
+                delay(100)
+            }
+            val size = party.offeredSize() ?: return@launch
+            if (this@MainActivity.party !== party) return@launch
+            val (place, playing) = player.currentPosition to player.playWhenReady
+            lighterParts = parts
+            partnerMovie?.close()
+            partnerMovie = PartnerMovie(party, size)
+            usePlayer(androidPlayer())
+            val exo = player as ExoPlayer
+            if (parts > 0) exo.setMediaSource(partsOf(uri, length, parts, MovieFiles(this@MainActivity) { partnerMovie }), place)
+            else exo.setMediaItem(playerItem(uri, shownSubtitles), place)
+            exo.playWhenReady = playing
+            exo.prepare()
+            if (parts > 0) toast(R.string.lighter_here)
+        }
+    }
+
     private fun waitForStream(party: Party) {
         val now = SystemClock.elapsedRealtime()
         if (pausedToLoad) {
@@ -2792,6 +2870,7 @@ class MainActivity : ComponentActivity() {
         showEndsAt()
         if (streaming && partnerMovie == null) openPartnerMovie(party)
         if (streaming) waitForStream(party)
+        if (streaming) askForLighter()
         if (!streaming) {
             val asks = party.partnerAsks()
             if (!asks) askedToShare = false
@@ -3091,6 +3170,8 @@ class MainActivity : ComponentActivity() {
         ui.preview.visibility = View.GONE
         makeRoom(false)
         ui.goodbye.visibility = View.GONE
+        dropLighter()
+        lighterParts = 0
         partnerMovie?.close() // first, or VLC would wait for the rest of it
         partnerMovie = null
         player.stop()
@@ -3267,6 +3348,10 @@ class MainActivity : ComponentActivity() {
         /** The movie is looked at ten times a second. More than this was a jump. */
         private const val PASSES_MS = 1_500L
         private const val WARNS_MS = 8_000L
+
+        /** Smaller movies than this, in bits a second, are as small as a copy would be. */
+        private const val LIGHTER_FROM = 1_100_000L
+        private const val LIGHTER_SLOT = 64L * 1024 * 1024
         private val PICTURE_SIZES = listOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT to R.string.picture_fit,
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM to R.string.picture_fill,

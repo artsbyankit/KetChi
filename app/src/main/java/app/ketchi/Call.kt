@@ -284,6 +284,15 @@ class Call(
 
     var onDrawing = { _: List<Float>, _: Boolean -> }
 
+    /** Our internet is too slow for the original. */
+    fun askForLighter() = send("lighter?")
+
+    /** From now on they get a smaller copy in this many parts, or the original again with 0. */
+    fun sayLighter(parts: Int) = send("lighter") { put("parts", parts) }
+
+    var onAskLighter = {}
+    var onLighter = { _: Int -> }
+
     /** Our finger on the movie, see [HandsView]. */
     fun hand(x: Float, y: Float, on: Boolean) =
         send("hand") { put("x", (x * 1_000).roundToInt()).put("y", (y * 1_000).roundToInt()).put("on", on) }
@@ -351,6 +360,8 @@ class Call(
                 val points = message.getJSONArray("points")
                 onDrawing(List(minOf(points.length(), 400)) { points.getInt(it) / 1_000f }, message.getBoolean("ends"))
             }
+            "lighter?" -> onAskLighter()
+            "lighter" -> onLighter(message.getInt("parts").coerceIn(0, 2_000))
             "hand" -> onHand(
                 message.getInt("x").coerceIn(0, 1_000) / 1_000f, message.getInt("y").coerceIn(0, 1_000) / 1_000f, message.getBoolean("on"),
             )

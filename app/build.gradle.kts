@@ -89,6 +89,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.media3:media3-exoplayer:1.6.1")
     implementation("androidx.media3:media3-ui:1.6.1")
+    // Makes a smaller copy of the movie for a partner with slow internet.
+    implementation("androidx.media3:media3-transformer:1.6.1")
     // For our version of the player's own menu.
     implementation("androidx.recyclerview:recyclerview:1.3.0")
     // Video calls. BSD licence, see THIRD_PARTY.md.

@@ -91,7 +91,8 @@ send is kept in a cloud. Free public servers help the phones find each other, an
 - Some networks don't allow a direct connection. KetChi then uses a slower helper, still encrypted. It's too slow for
   streaming, so download the movie on both phones. Video calls may not connect on such networks.
 - Use headphones during a call, or your bunny hears the movie twice.
-- There's no smaller version of a streamed movie yet, so big files need a fast connection.
+- If the internet is too slow for the original, the phone with the movie sends a smaller picture. It should be on the charger
+  then. A few movies with unusual sound can only be sent as they are.
 
 ## Check your download
 

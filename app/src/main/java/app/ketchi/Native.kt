@@ -27,6 +27,7 @@ internal object Native {
     external fun askForMovie(party: Long)
     external fun partnerAsks(party: Long): Boolean
     external fun offerMovie(party: Long, file: Int, size: Long)
+    external fun offerLighter(party: Long, folder: String, parts: Int)
     external fun passMovie(from: Long, to: Long, size: Long)
     external fun offeredSize(party: Long): Long
     external fun movieReader(party: Long): Long

@@ -62,6 +62,7 @@ impl Connection {
         // doubles with each piece that is read in order.
         let mut ahead = 1;
         let mut latest = 0;
+        let mut offered = 0;
         loop {
             tokio::select! {
                 request = requests.recv() => match request {
@@ -77,6 +78,13 @@ impl Connection {
             let Some(request) = &waiting else { continue };
             let first = request.piece;
             let size = self.offered_size().unwrap_or(0);
+            // They send something else now, such as a smaller copy. Nothing of the old one fits into it.
+            if size != offered {
+                offered = size;
+                slots.clear();
+                coming.abort_all();
+                ahead = 1;
+            }
             let pieces = size.div_ceil(MOVIE_PIECE as u64);
             if first == latest + 1 {
                 ahead = (ahead * 2).min(AHEAD);
@@ -135,16 +143,16 @@ async fn fetch(http: reqwest::Client, url: String, piece: u64) -> (u64, Vec<u8>)
 
 async fn send_pieces(connection: Connection) {
     loop {
-        let Some(read) = connection.movie_to_send() else {
+        if connection.movie_to_send().is_none() {
             return;
-        };
-        if send_piece(&connection, read).await.is_err() {
+        }
+        if send_piece(&connection).await.is_err() {
             tokio::time::sleep(RETRY_AFTER).await;
         }
     }
 }
 
-async fn send_piece(connection: &Connection, read: ReadMovie) -> reqwest::Result<()> {
+async fn send_piece(connection: &Connection) -> reqwest::Result<()> {
     let reply = connection
         .http
         .get(format!("{}/wanted", connection.room_url))
@@ -153,6 +161,10 @@ async fn send_piece(connection: &Connection, read: ReadMovie) -> reqwest::Result
         .await?
         .error_for_status()?;
     let Some(WantedPiece { id, from }) = reply.json().await? else {
+        return Ok(());
+    };
+    // Only now, as we may offer another copy than when we began to wait for this.
+    let Some(read) = connection.movie_to_send() else {
         return Ok(());
     };
     let content = tokio::task::spawn_blocking(move || read(from, MOVIE_PIECE)).await;

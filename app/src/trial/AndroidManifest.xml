@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Lets a test talk with a pretend OpenSubtitles.com on the computer. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:usesCleartextTraffic="true" />
+    <application android:usesCleartextTraffic="true">
+        <activity android:name="app.ketchi.LighterTest" android:exported="true" />
+    </application>
 </manifest>
