@@ -16,7 +16,7 @@ KetChi has no accounts, ads or tracking. Whoever makes KetChi receives nothing f
 Your time zone, the date you plan, the name, length and size of your movie with a fingerprint to compare the files, whether
 you have KetChi open, your messages, voice messages, shared list, drawings and subtitles, and the call. If their
 phone doesn't have the movie you are watching, it gets that too, without asking you, also over mobile data. Their phone keeps
-the movie if it has enough room. If you share your screen, they see everything on it until you stop, notifications too. All of it is
+the movie if it has enough room. You can also send a movie ahead; that one only comes if they say yes. If you share your screen, they see everything on it until you stop, notifications too. All of it is
 encrypted on the way. The connection between the phones uses keys that a future quantum computer couldn't break either;
 the picture and sound of a call use the encryption that is usual for video calls.
 

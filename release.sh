@@ -22,13 +22,15 @@ printf '%s\n' "$old" | sed "s/^code=.*/code=$code/; s/^name=.*/name=$name/" > ve
 ./gradlew --console=plain --quiet :app:lintRelease :app:assembleRelease :tv:assembleRelease
 # The same key as always, a higher number than before, not a test build, and nothing about whoever built it.
 password=$(sed -n 's/^password=//p' "$key/key.properties")
+# The key for finding subtitles is in there, but sealed. Without one, look for something that is never there.
+subtitles=$(tr -d '[:space:]' < "$key/opensubtitles.txt" 2>/dev/null || true)
 check() {
     [ "$("$tools/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')" = "$(cat "$key/fingerprint.txt")" ]
     about=$("$tools/aapt2" dump badging "$1")
     grep -q "^package: name='$3' versionCode='$code' versionName='$name'" <<< "$about"
     grep -q "^native-code: '$2'\$" <<< "$about"
     [ "$(grep -c application-debuggable <<< "$about" || true)" = 0 ]
-    [ "$(unzip -p "$1" | LC_ALL=C grep -acF -e "$HOME" -e "$password" || true)" = 0 ]
+    [ "$(unzip -p "$1" | LC_ALL=C grep -acF -e "$HOME" -e "$password" -e "${subtitles:-$password}" || true)" = 0 ]
 }
 built=app/build/outputs/apk/release
 check $built/app-arm64-v8a-release.apk arm64-v8a app.ketchi

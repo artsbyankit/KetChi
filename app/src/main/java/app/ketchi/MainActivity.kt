@@ -441,6 +441,7 @@ class MainActivity : ComponentActivity() {
                         if (party == null) atTheirTv = waits
                     }
                     askAboutTheirTv()
+                    followAhead()
                     if (!readingMovie) {
                         planCard.refresh(relay(), code(), clientId(), movieInfo.takeUnless { streaming } ?: tvMovie(), watching = party != null || tvMovie() != null, isTv = atTheirTv)
                     }
@@ -514,6 +515,78 @@ class MainActivity : ComponentActivity() {
             .primary(R.string.their_tv_yes) { Introduction.reply(this, tv, yes = true, ::newCode) }
             .secondary(R.string.their_tv_no) { Introduction.reply(this, tv, yes = false, ::newCode) }
             .show()
+    }
+
+    // ---- A movie before movie night ----
+
+    private var askingAhead: String? = null
+
+    private fun followAhead() {
+        AheadService.startIfWanted(this)
+        val seen = party == null && pages.isEmpty
+        if (!seen) return
+        when (Ahead.takeNews(this)) {
+            Ahead.News.REFUSED -> toast(R.string.ahead_refused)
+            Ahead.News.STOPPED -> toast(R.string.ahead_stopped)
+            Ahead.News.ARRIVED_THERE -> toast(R.string.ahead_there)
+            Ahead.News.ARRIVED_HERE -> toast(R.string.ahead_here)
+            Ahead.News.NO_ROOM -> toast(R.string.ahead_no_room)
+            Ahead.News.CANT_MAKE_SMALL -> toast(R.string.ahead_no_small)
+            null -> {}
+        }
+        val offer = Ahead.offered(this) ?: return
+        if (askingAhead == offer.id || linkState !is LinkState.Paired) return
+        askingAhead = offer.id
+        val text = getString(R.string.ahead_offer_text, titleOf(offer.name), sizeName(offer.size), sizeName(library.freeSpace()))
+        Sheet(this, getString(R.string.ahead_offer), text)
+            .primary(R.string.ahead_yes) {
+                Ahead.answer(this, yes = true)
+                AheadWork.goAnywhere(this, false)
+                AheadService.startIfWanted(this)
+                toast(R.string.ahead_leave)
+            }
+            .secondary(R.string.ahead_no) { Ahead.answer(this, yes = false) }
+            .show()
+    }
+
+    /** Full size or small, or what is on its way. */
+    private fun showAhead() {
+        if (Ahead.sending(this) != null || Ahead.taking(this) != null) {
+            return Sheet(this, AheadWork.name(this).orEmpty(), AheadWork.words(this))
+                .item(getString(R.string.ahead_now), getString(R.string.ahead_now_text)) { AheadWork.goAnywhere(this, true) }
+                .item(R.string.ahead_stop) {
+                    Ahead.stop(this)
+                    stopService(Intent(this, AheadService::class.java))
+                }
+                .show()
+        }
+        val uri = movie?.takeUnless { streaming }
+        val info = movieInfo
+        if (uri == null || info == null) return toast(R.string.ahead_choose)
+        val size = try {
+            contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0
+        } catch (_: IOException) {
+            0
+        } catch (_: SecurityException) {
+            0
+        }
+        if (size <= 0) return toast(R.string.ahead_choose)
+        val small = smallSize(info.duration ?: 0)
+        fun send(name: String, size: Long, small: Boolean) {
+            Ahead.offer(this, uri.toString(), name, size, small)
+            AheadWork.goAnywhere(this, false)
+            AheadService.startIfWanted(this)
+            toast(R.string.ahead_offered)
+        }
+        val sheet = Sheet(this, getString(R.string.ahead_title), getString(R.string.ahead_text, titleOf(info.name)))
+            .item(getString(R.string.ahead_full), sizeName(size)) { send(info.name, size, small = false) }
+        if (small in 1 until size * 4 / 5) {
+            sheet.item(getString(R.string.ahead_small), getString(R.string.ahead_small_text, sizeName(small))) {
+                if (library.freeSpace() < small + 1_000_000_000) return@item toast(R.string.ahead_no_room)
+                send(titleOf(info.name) + " (small).mp4", small, small = true)
+            }
+        }
+        sheet.show()
     }
 
     private fun meetingPlace() = (if (atTheirTv) PartnersTv.place(this) else null) ?: linkState as? LinkState.Paired
@@ -660,6 +733,10 @@ class MainActivity : ComponentActivity() {
         if (movie != null && !streaming) {
             val found = subtitles?.name ?: getString(R.string.set_subtitles_auto)
             row(R.string.set_subtitles, found, R.drawable.set_subtitles) { askForSubtitles() }
+        }
+        if (linkState is LinkState.Paired) {
+            val busy = Ahead.sending(this) != null || Ahead.taking(this) != null
+            row(R.string.ahead_title, if (busy) AheadWork.words(this) else getString(R.string.ahead_row), R.drawable.set_download) { showAhead() }
         }
         val look = getString(subtitleLook().title)
         row(R.string.set_look, "$look, ${getString(subtitleSize().title).lowercase()}", R.drawable.set_look) { showLooks() }
@@ -890,6 +967,7 @@ class MainActivity : ComponentActivity() {
         link.forgetPartner()
         post.forget()
         post.secrets.forget()
+        Ahead.forget(this)
         Introduction.forget(this)
         atTheirTv = false
         toast(R.string.pair_forgotten)

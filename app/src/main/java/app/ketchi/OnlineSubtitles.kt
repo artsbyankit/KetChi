@@ -1,6 +1,7 @@
 package app.ketchi
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import java.io.File
@@ -11,6 +12,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
 import java.util.Locale
 import org.json.JSONException
 import org.json.JSONObject
@@ -40,7 +42,7 @@ object OnlineSubtitlesSearch {
     const val HOME = "https://www.opensubtitles.com"
 
     /** Every app needs its own key. Whoever builds KetChi without one doesn't see the button. */
-    val isPossible get() = BuildConfig.SUBTITLES_KEY.isNotEmpty()
+    val isPossible get() = BuildConfig.SUBTITLES_SEAL.isNotEmpty()
 
     private const val TIMEOUT_MS = 12_000
     private const val PART = 65_536L
@@ -89,7 +91,7 @@ object OnlineSubtitlesSearch {
             about["year"] = year
         }
         val query = about.entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, "UTF-8")}" }
-        return talk("subtitles?$query", null) { answer ->
+        return talk(context, "subtitles?$query", null) { answer ->
             val data = answer.getJSONArray("data")
             List(data.length()) { data.getJSONObject(it).getJSONObject("attributes") }.mapNotNull { one ->
                 val file = one.getJSONArray("files").optJSONObject(0) ?: return@mapNotNull null
@@ -117,7 +119,7 @@ object OnlineSubtitlesSearch {
 
     /** Fetches them into a file of their own. */
     fun fetch(context: Context, which: OnlineSubtitles): OnlineAnswer<File> {
-        val place = talk("download", JSONObject().put("file_id", which.file).put("sub_format", "srt")) { it.getString("link") }
+        val place = talk(context, "download", JSONObject().put("file_id", which.file).put("sub_format", "srt")) { it.getString("link") }
         if (place !is OnlineAnswer.Found) return place as OnlineAnswer<Nothing>
         return try {
             val connection = open(place.it)
@@ -138,9 +140,22 @@ object OnlineSubtitlesSearch {
         setRequestProperty("User-Agent", "KetChi v${BuildConfig.VERSION_NAME}")
     }
 
-    private fun <T> talk(what: String, send: JSONObject?, read: (JSONObject) -> T): OnlineAnswer<T> = try {
+    /** Opens the seal with the signature of this very app, see build.gradle.kts. */
+    private fun key(context: Context): String {
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+        val certificate = info?.apkContentsSigners?.firstOrNull()?.toByteArray() ?: return ""
+        val signature = sha256(certificate).joinToString("") { "%02x".format(it) }
+        val pad = sha256("subtitles $signature".toByteArray())
+        val sealed = BuildConfig.SUBTITLES_SEAL.chunked(2).map { it.toInt(16) }
+        // In a changed copy only nonsense comes out, which can't even be sent.
+        return String(CharArray(sealed.size) { (sealed[it] xor (pad[it % pad.size].toInt() and 0xFF)).toChar() }).filter { it in '!'..'~' }
+    }
+
+    private fun sha256(of: ByteArray) = MessageDigest.getInstance("SHA-256").digest(of)
+
+    private fun <T> talk(context: Context, what: String, send: JSONObject?, read: (JSONObject) -> T): OnlineAnswer<T> = try {
         val connection = open("${BuildConfig.SUBTITLES_AT}/$what")
-        connection.setRequestProperty("Api-Key", BuildConfig.SUBTITLES_KEY)
+        connection.setRequestProperty("Api-Key", key(context))
         connection.setRequestProperty("Accept", "application/json")
         if (send != null) {
             connection.doOutput = true

@@ -21,6 +21,7 @@ import kotlin.concurrent.thread
  * Looks now and then whether the partner is waiting in a movie, while KetChi is closed. There's no server that
  * could tell this phone, so it asks the partner's phone itself. Android allows that every 15 minutes at most.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class WaitingCheck : JobService() {
     @Volatile
     private var stopped = false
@@ -34,6 +35,8 @@ class WaitingCheck : JobService() {
                 post.start()
                 if (partnerWaits()) tell()
                 if (!onScreen) post.stop()
+                // The service may have had to end, after hours or a restart. This goes on with it for a while.
+                if (!stopped && !onScreen) AheadWork.run(this, AHEAD_MS) {}
             }
             jobFinished(job, false)
         }
@@ -42,6 +45,7 @@ class WaitingCheck : JobService() {
 
     override fun onStopJob(job: JobParameters): Boolean {
         stopped = true
+        if (!onScreen) AheadWork.stop()
         return false
     }
 
@@ -123,6 +127,7 @@ class WaitingCheck : JobService() {
         private const val NOTICE = 7
         private const val CHANNEL = "waiting"
         private const val MESSAGES = "messages"
+        private const val AHEAD_MS = 8 * 60_000L
         private const val MAIL_MS = 5_000L
         private const val EVERY_MS = 15 * 60_000L
         private const val LOOK_FOR_MS = 50_000L

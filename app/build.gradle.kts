@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -25,7 +26,12 @@ android {
         // Finding subtitles online needs a key from OpenSubtitles.com. It stays out of GitHub, too.
         val subtitlesKey = keyFolder.resolve("opensubtitles.txt").takeIf { it.exists() }?.readText()?.trim().orEmpty()
         val subtitlesAt = project.findProperty("subtitlesAt") as String? ?: "https://api.opensubtitles.com/api/v1"
-        buildConfigField("String", "SUBTITLES_KEY", "\"${if (project.hasProperty("subtitlesAt")) "test" else subtitlesKey}\"")
+        // Sealed with our signature, so it can't simply be read in the app's file, and doesn't open in a changed copy of KetChi.
+        val signature = keyFolder.resolve("fingerprint.txt").takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        val pad = MessageDigest.getInstance("SHA-256").digest("subtitles $signature".toByteArray())
+        val sealed = (if (project.hasProperty("subtitlesAt")) "test" else subtitlesKey).toByteArray()
+            .mapIndexed { at, byte -> "%02x".format((byte.toInt() xor pad[at % pad.size].toInt()) and 0xFF) }.joinToString("")
+        buildConfigField("String", "SUBTITLES_SEAL", "\"$sealed\"")
         buildConfigField("String", "SUBTITLES_AT", "\"$subtitlesAt\"")
     }
     val ketchi = signingConfigs.create("ketchi") {

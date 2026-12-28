@@ -1,5 +1,9 @@
 # What changed
 
+## 0.2.3
+
+- Send a movie ahead, for example overnight, in full quality or with a smaller picture. Your bunny says yes once, it waits for Wi-Fi and the charger, and goes on by itself after a break
+
 ## 0.2.2
 
 - Better on slow internet: when the movie comes too slowly, your bunny's phone sends a smaller picture instead, by itself. It needs about a third of the speed, and jumping still works

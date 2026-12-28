@@ -55,6 +55,8 @@ same second. And if you're both busy, watch a little tonight and hop back in tog
 - **Plan a movie date.** Pick a time, and each of you sees it in your own time zone.
 - **Only one of you has the movie?** The other starts watching at once, and the movie is kept on their phone meanwhile. If
   there isn't enough room, it only streams. **Settings > Make room on this phone** shows the biggest videos.
+- **Send a movie ahead.** It goes to your bunny's phone overnight, while both phones are on Wi-Fi and on the charger. So movie night
+  begins without waiting.
 - **Subtitles for both.** Two languages at once if you like. They go to your bunny too, in four looks and three sizes.
   No subtitles? Find them online, 5 a day for free. Subtitles provided by [OpenSubtitles.com](https://www.opensubtitles.com).
 

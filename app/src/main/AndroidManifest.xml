@@ -38,6 +38,9 @@
         <package android:name="io.github.artsbyankit.bandwidthgoblin" />
     </queries>
 
+    <!-- Whether there is Wi-Fi, before a movie is sent ahead. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
@@ -117,6 +120,10 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name=".TvService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".AheadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service
