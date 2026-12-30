@@ -193,6 +193,7 @@ body:not(.calm) #subtitles { bottom: max(var(--words, 5%), var(--bottom) + 104px
 #goodbye h2 { font-size: 30px; font-weight: 600; }
 #goodbye p { color: #ffffffa6; margin-bottom: 8px; text-wrap: balance; }
 #goodbye .primary { width: auto; }
+#nextEpisode { grid-column: 1 / -1; }
 #goodbye button { white-space: nowrap; }
 @media (max-width: 400px) { #goodbye button { padding: 0 20px; } }
 .ended #reactions { z-index: 6; }
@@ -290,6 +291,7 @@ body:not(.watching) #chatFeelings, body:not(.watching) #pin, body:not(.watching)
   .chatting #goodbye { padding: calc(var(--top) + 44px) 10px 8px; }
   :is(.chatting, .calling) #goodbye { gap: 4px 6px; }
   :is(.chatting, .calling) #goodbye h2 { font-size: 21px; }
+  .chatting #goodbye:has(#nextEpisode:not([hidden])) h2 { display: none; }
   :is(.chatting, .calling) #goodbye button { min-height: 44px; padding: 0 18px; }
 }
 @media (orientation: portrait) {

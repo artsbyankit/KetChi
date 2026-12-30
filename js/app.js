@@ -16,7 +16,7 @@ import { isStill, REACTIONS, Reactions } from './reactions.js'
 import { Previews } from './previews.js'
 import { colourSky } from './sky.js'
 import * as store from './store.js'
-import { titleOf } from './titles.js'
+import { comesNext, episodeOf, episodeWords, sameEpisode, titleOf } from './titles.js'
 
 const $ = (id) => document.getElementById(id)
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -147,6 +147,9 @@ function step() {
   }
   const offline = link.reach === 'offline'
   const theirs = partnersMovie()
+  if (nextUp && !movie) {
+    return ['On to the next episode 🩵', `Your bunny goes on with ${titleOf(nextUp.named)}, ${episodeWords(nextUp)}. Choose it here too.`, `Choose episode ${nextUp.first}`, chooseNext]
+  }
   if (!movie) {
     const text = theirs ? `Your bunny chose ${titleOf(theirs.name)}.` : 'Something to snuggle up with. You both see it at the same second.'
     return ['Pick a movie', text, 'Choose a movie', chooseMovie]
@@ -415,6 +418,7 @@ $('pairAgain').onclick = () => {
 
 async function chooseMovie() {
   carryingOn = null
+  nextUp = null
   if (demo) return useSample()
   const picked = await pickWithHandle()
   if (picked) return useMovie(await picked.getFile(), picked)
@@ -436,6 +440,7 @@ let carryingOn = null // the place whose file we are asking for
 $('carryOn').onclick = async () => {
   const place = places.newest
   if (!place) return
+  nextUp = null
   if (place.handle) {
     try {
       const allowed = (await place.handle.requestPermission?.({ mode: 'read' })) ?? 'granted'
@@ -470,6 +475,7 @@ $('movieFile').onchange = () => {
   if (file) takeFile(file)
 }
 async function takeFile(file) {
+  if (nextUp) return goOnWith(file)
   const place = carryingOn
   carryingOn = null
   await useMovie(file)
@@ -480,12 +486,17 @@ async function takeFile(file) {
   } else toast(`That isn’t the same file as ${place.name}, so it starts from the beginning.`)
 }
 
-async function useMovie(file, handle = null) {
-  const chosen = (movie = { file, handle, name: file.name, info: null })
-  draw()
+async function lookAt(file) {
   const address = URL.createObjectURL(file)
   const details = await look(address)
   URL.revokeObjectURL(address)
+  return details
+}
+
+async function useMovie(file, handle = null) {
+  const chosen = (movie = { file, handle, name: file.name, info: null })
+  draw()
+  const details = await lookAt(file)
   if (movie !== chosen) return
   if (!details) {
     movie = null
@@ -502,10 +513,78 @@ async function useMovie(file, handle = null) {
   draw()
 }
 
+// ---------- The next episode. A page can't open it by itself, so somebody has to choose the file.
+
+let nextUp = null // the episode whose file we are asking for
+let goingOn = false
+let comingAlong = false
+const NEXT_AFTER_MS = 800
+
+async function chooseNext() {
+  carryingOn = null
+  const picked = await pickWithHandle()
+  if (picked) return goOnWith(await picked.getFile(), picked)
+  if (picked === undefined) $('movieFile').click()
+}
+
+async function goOnWith(file, handle = null) {
+  const wanted = nextUp
+  if (!wanted || goingOn) return
+  const chosen = episodeOf(file.name)
+  // Another one would tell them what they haven't seen yet. An iPhone may have given the file a name that says nothing.
+  const fits = !chosen || sameEpisode(chosen, wanted) || (wanted.after && comesNext(wanted.after, chosen))
+  if (!fits) return toast(`That’s ${titleOf(file.name)}. Next is ${episodeWords(wanted)}.`)
+  goingOn = true
+  try {
+    const ending = call
+    if (!(await lookAt(file))) return toast(whyNot(file.name))
+    // The partner may have gone on in the meantime. Then we only follow.
+    const leading = watching && nextUp === wanted
+    if (leading) {
+      if (room?.partnerHere) {
+        const name = chosen ? file.name : `${wanted.named} S${wanted.season}E${wanted.first}`
+        core.signal(JSON.stringify({ type: 'next', name }))
+        await wait(NEXT_AFTER_MS) // the word has to go out before this visit ends
+      }
+      if (!watching || call !== ending) return
+      leaveMovie()
+    } else if (watching) return
+    await useMovie(file, handle)
+    if (movie?.file !== file || !movie.info || watching) return
+    enterMovie(wanted)
+    // The other one may still stand at the end of the last episode, and nobody wants to begin there.
+    leads = leading
+  } finally {
+    goingOn = false
+  }
+}
+
+/** The other one goes on. Their room must not hear from us where the last episode ended, so we leave it. */
+async function comeAlong(name) {
+  const next = episodeOf(String(name))
+  if (!next || !watching || comingAlong) return
+  core.signal('{"type":"coming"}')
+  // We may have tapped ourselves, just before.
+  if ((episode && sameEpisode(episode, next)) || (goingOn && nextUp && sameEpisode(nextUp, next))) return
+  comingAlong = true
+  const ending = call
+  await wait(NEXT_AFTER_MS) // the word has to go out before this visit ends
+  comingAlong = false
+  if (!watching || call !== ending) return
+  leaveMovie()
+  movie = null
+  nextUp = next
+  closeChat()
+  draw()
+  toast('On to the next episode 🩵')
+}
+
 // ---------- In the movie
 
 let opened = false
 let startsAt = 0
+let startsOver = false
+let episode = null // what we are watching, if it is one
 let counted = false
 let seekStarted = 0
 let seekTakes = 0
@@ -514,8 +593,13 @@ let saidSeen = null
 let asksForMovie = false
 const CANNOT_SEND = 'Your bunny doesn’t have this movie. A browser can’t send it, so they need the file too.'
 
-function enterMovie() {
+/** `next`: the episode we go on with. Its file may have a name that doesn't tell. */
+function enterMovie(next = null) {
   watching = true
+  startsOver = Boolean(next)
+  comingAlong = false
+  nextUp = null
+  episode = demo ? null : episodeOf(movie.name) ?? next
   opened = counted = together = false
   sleepNote = null
   inStep = leads = playingNow = asksForMovie = false
@@ -551,6 +635,7 @@ function leaveMovie() {
   call = null
   core.leave()
   watching = false
+  nextUp = null
   languages.clear()
   showLanguages(false)
   video.pause()
@@ -577,7 +662,7 @@ $('leave').onclick = leaveMovie
 
 video.onloadedmetadata = () => {
   if (!watching) return
-  startsAt = demo ? 0 : places.of(movie.file)
+  startsAt = demo || startsOver ? 0 : places.of(movie.file)
   if (startsAt) video.currentTime = startsAt
   opened = true
   core.opened(Math.round(video.duration * 1000), Math.round(startsAt * 1000))
@@ -601,7 +686,7 @@ let playingNow = false // for both, as the partner's phone sees it
 
 /** Ten times a second: does what the party says. */
 function follow() {
-  if (!watching) return
+  if (!watching || comingAlong) return
   const position = Math.round(video.currentTime * 1000)
   const loading = video.seeking || video.readyState < 3
   const [playing, seek, speed, now] = core.tick(position, loading)
@@ -769,6 +854,9 @@ function drawGoodbye() {
   const ended = opened && video.ended
   document.body.classList.toggle('ended', ended)
   $('goodbye').hidden = !ended
+  $('nextEpisode').hidden = !episode
+  $('another').className = episode ? 'plain' : 'primary'
+  if (ended && episode) setText($('nextEpisode'), `Next: ${episodeWords({ season: episode.season, first: episode.last + 1 })}`)
   if (ended) setText($('watched'), together ? `You two watched ${titleOf(movie.name)} together. Nose boop!` : `You watched ${titleOf(movie.name)}.`)
 }
 video.onended = () => {
@@ -778,6 +866,11 @@ video.onended = () => {
   setTimeout(() => watching && video.ended && reactions.play('LOVE', null), 700)
 }
 $('again').onclick = () => act(true, 0)
+$('nextEpisode').onclick = () => {
+  if (goingOn) return
+  nextUp = { ...episode, first: episode.last + 1, after: episode }
+  chooseNext()
+}
 $('another').onclick = () => {
   leaveMovie()
   chooseMovie()
@@ -1237,6 +1330,7 @@ async function receive(message) {
   if (message.type === 'hand') hands.follow(message.x / 1000, message.y / 1000, message.on === true)
   if (message.type === 'chat') sayFromTv(message)
   if (message.type === 'count') message.on ? countDown(() => {}) : stopCount()
+  if (message.type === 'next') comeAlong(message.name)
   if (message.type === 'asleep') partnerSleeps(message.at)
   if (message.type === 'away' && message.on) toast('Your bunny hopped out of KetChi for a moment')
 }
@@ -1532,7 +1626,7 @@ function hold(button, done) {
 async function forgetConnection(messagesToo) {
   $('forgetPage').close()
   core.forget()
-  plan = newDate = null
+  plan = newDate = nextUp = null
   await post.forget()
   if (messagesToo) await post.deleteLines()
   draw()
