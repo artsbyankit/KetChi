@@ -43,6 +43,8 @@ whoever makes KetChi receives nothing from you.
 - **What stays in your browser:** your messages, voice messages, secret notes, shared list, settings, the connection to your
   partner, and where you stopped in your last movies. Deleting the website's data deletes all of it. Safari may do that by itself after
   7 days without a visit, unless KetChi is on your Home Screen.
+- **Other pages at the same address:** KetChi shares its web address with other pages by the same author. Browsers let pages at one
+  address read each other's data, so those pages could technically read what KetChi keeps.
 - **Your movie** is played from your device. It isn't uploaded anywhere.
 - **What your partner's phone gets** is the same as from another phone, except the movie: a browser can't send it.
 - **Where the page comes from:** GitHub delivers KetChi's files. It sees your internet address and keeps it for security, as it
