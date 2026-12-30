@@ -1,5 +1,27 @@
 # What changed
 
+## 0.3.1
+
+For phones, TVs and computers.
+
+**New**
+
+- Watch with friends: up to 3 friends can join your movie, besides your bunny. You find it in the settings. Friends never see what you two write to each other
+- KetChi updates itself: it says when there's a new version, fetches it, and you only tap Update
+- Put an old movie away with the × beside "Hop back in", and always choose another one
+- Your phone asks your bunny once whether your TV may connect to them directly, so movies from the TV no longer take the detour over your phone
+
+**Fixed**
+
+- On slow internet, a streamed movie could load for ever. Now it goes on, and uses almost all of your connection
+- The quality no longer drops by itself. Only if the movie stops again and again, KetChi asks what you prefer
+- If your movies aren't equally long, a pause now always stops both of you
+- A movie that can't be opened no longer loads for ever: you can try again or choose another one. KetChi also no longer offers to delete it
+- The word that your movies aren't equally long goes away after a few seconds
+- TV: a movie no longer pauses itself shortly after it began while your phone is connected
+- TV: messages no longer cover the buttons, and Home on the page for speaking stops the movie
+- Computer: the same emojis on every system
+
 ## 0.3.0
 
 A beta for Android TV and computers. The phone app stays at 0.2.3 for now and works with it.

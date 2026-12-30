@@ -126,6 +126,9 @@ struct Shared {
     ice_servers: Vec<IceServer>,
     /// We are saying goodbye. Asking for news now would bring us back into the room.
     leaving: bool,
+    /// The movie has played for both of them, with this movie of the partner's. From then on they are together, also when
+    /// one of them pauses and their movies aren't equally long.
+    played_with: Option<i64>,
 }
 
 impl Shared {
@@ -136,6 +139,10 @@ impl Shared {
             .is_none_or(|latest| snapshot.seq >= latest.seq)
         {
             self.subtitles.offered = snapshot.subtitles;
+            let theirs = snapshot.partner_duration.filter(|_| snapshot.partner_here);
+            if snapshot.playing || self.played_with != theirs {
+                self.played_with = theirs.filter(|_| snapshot.playing);
+            }
             let ready = |room: &Snapshot| room.partner_here && room.partner_duration.is_some();
             let left = |room: &Snapshot| {
                 ready(room)
@@ -169,7 +176,9 @@ impl Shared {
             _ if !room.partner_here => Status::WaitingForPartner,
             (None, _) => Status::PartnerOpening,
             (Some(theirs), Some(ours))
-                if !room.playing && (theirs - ours).abs() > SAME_LENGTH_MS =>
+                if !room.playing
+                    && self.played_with != Some(theirs)
+                    && (theirs - ours).abs() > SAME_LENGTH_MS =>
             {
                 Status::DifferentLengths
             }

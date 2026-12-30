@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main] # and so not once more for a tag
-    paths: ["desktop/**", "rust/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "rust/**", "version.properties", ".github/workflows/desktop.yml"]
 
 permissions:
   contents: read

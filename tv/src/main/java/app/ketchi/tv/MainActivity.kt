@@ -2,8 +2,10 @@ package app.ketchi.tv
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
@@ -22,6 +24,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import app.ketchi.Updates
 import app.ketchi.Hearts
 import app.ketchi.Tick
@@ -75,6 +79,8 @@ class MainActivity : ComponentActivity(), Live.Listener {
         root.addView(curtain, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
         Hearts.watch(root)
+        @Suppress("DEPRECATION") // only sending it is
+        ContextCompat.registerReceiver(this, homeKey, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED)
         // On the first screen Back leaves KetChi, as everywhere on a TV.
         goBack = onBackPressedDispatcher.addCallback(this) {
             when {
@@ -232,7 +238,7 @@ class MainActivity : ComponentActivity(), Live.Listener {
     override fun onMessage(words: String, ours: Boolean) = chat.add(words, ours)
 
     /** Over everything, so a message is seen on every screen. */
-    val chat by lazy { ChatView(this) }
+    val chat by lazy { ChatView(this).apply { onAcross = { player?.makeWay() } } }
 
     /** Android's own page for listening, with the remote's microphone. What they say is sent as it was understood. */
     private var speaking = false
@@ -240,6 +246,17 @@ class MainActivity : ComponentActivity(), Live.Listener {
         speaking = false
         val words = answer.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
         if (words.isNotEmpty()) live.say(words)
+    }
+
+    /** Home on that page: nobody comes back from it, so the movie mustn't go on. Some TVs don't tell, so it waits only for a while. */
+    private val goneHome = Runnable {
+        speaking = false
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && isStarted) leaveNow()
+    }
+    private val homeKey = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (speaking && intent.getStringExtra("reason") in listOf("homekey", "recentapps")) goneHome.run()
+        }
     }
 
     fun speak() {
@@ -381,6 +398,7 @@ class MainActivity : ComponentActivity(), Live.Listener {
         super.onStart()
         lookForUpdate()
         if (pile.size > 1) pile.last().screen.onLink() // they may have allowed something meanwhile
+        root.removeCallbacks(goneHome)
         isStarted = true
         moveSky.run()
         live.listener = this
@@ -389,7 +407,11 @@ class MainActivity : ComponentActivity(), Live.Listener {
 
     override fun onStop() {
         super.onStop()
-        if (speaking) return // the movie goes on behind that page
+        if (speaking) return root.postDelayed(goneHome, SPEAKS_MS).let {} // the movie goes on behind that page
+        leaveNow()
+    }
+
+    private fun leaveNow() {
         pile.last().screen.onLeft()
         isStarted = false
         // Built again in another look, the new one has already taken over.
@@ -401,6 +423,8 @@ class MainActivity : ComponentActivity(), Live.Listener {
 
     override fun onDestroy() {
         root.removeCallbacks(moveSky)
+        root.removeCallbacks(goneHome)
+        unregisterReceiver(homeKey)
         pile.forEach { it.screen.onClosed() }
         super.onDestroy()
     }
@@ -410,6 +434,7 @@ class MainActivity : ComponentActivity(), Live.Listener {
         var chosen: Int? = null
         const val MOST_LISTED = 60
         const val JUST_CAME_MS = 1_500L
+        const val SPEAKS_MS = 30_000L
         val WAYS = mapOf(
             KeyEvent.KEYCODE_DPAD_UP to View.FOCUS_UP, KeyEvent.KEYCODE_DPAD_DOWN to View.FOCUS_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT to View.FOCUS_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT to View.FOCUS_RIGHT,

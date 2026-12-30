@@ -5,15 +5,19 @@
 //! The last number is the movie's length in milliseconds. Type `play`, `pause` or `seek <ms>`.
 //! `ask` streams the other phone's movie into a file called `streamed`, and `offer <file>` lets it
 //! stream one from here. `say <words>` sends a short message.
+//!
+//! KETCHI_SLOW=1500000 sends the movie with only so many bits a second. KETCHI_MOVIE=Name tells the other phone which movie
+//! this one has open, as the app does.
 
 use std::fs::File;
 use std::io::{BufRead, Write};
 use std::os::unix::fs::FileExt;
 use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ketchi_client::Party;
+use ketchi_client::{update_plan, Party};
+use ketchi_core::{Movie, PlanUpdate, Planner};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -25,6 +29,29 @@ fn main() {
         .unwrap_or_else(|_| "00000000-0000-4000-8000-00000000000f".to_owned());
     let party = Party::join(relay, code, &id);
     party.opened(length.parse().expect("length must be a number"), 0);
+
+    if let Ok(name) = std::env::var("KETCHI_MOVIE") {
+        let (relay, code, id) = (relay.clone(), code.clone(), id.clone());
+        let duration = length.parse().ok();
+        std::thread::spawn(move || loop {
+            let me = Planner {
+                zone: "UTC".into(),
+                movie: Some(Movie {
+                    name: name.clone(),
+                    fingerprint: name.clone(),
+                    duration,
+                    height: None,
+                    audio_tracks: None,
+                }),
+                web: false,
+            };
+            let update = PlanUpdate { me, date: None, watching: true, peek: false };
+            let _ = update_plan(&relay, &code, &id, &update);
+            std::thread::sleep(Duration::from_secs(3));
+        });
+    }
+    let slow: Option<f64> = std::env::var("KETCHI_SLOW").ok().and_then(|bits| bits.parse().ok());
+    let line_out = Arc::new(Mutex::new(()));
 
     let (lines, typed) = channel();
     std::thread::spawn(move || {
@@ -77,6 +104,7 @@ fn main() {
         if let Some(path) = line.strip_prefix("offer ") {
             let file = File::open(path).expect("no such file");
             let size = file.metadata().expect("no such file").len();
+            let line_out = line_out.clone();
             // Exactly as the app reads it, see rust/android.
             let read = move |from: u64, length: usize| {
                 let mut content = vec![0; length];
@@ -88,6 +116,10 @@ fn main() {
                     }
                 }
                 content.truncate(filled);
+                if let Some(bits) = slow {
+                    let _one_after_the_other = line_out.lock();
+                    std::thread::sleep(Duration::from_secs_f64(filled as f64 * 8.0 / bits));
+                }
                 Ok(content)
             };
             party.offer_movie(size, Arc::new(read));

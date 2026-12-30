@@ -54,6 +54,9 @@ struct Shared {
     following: Option<(bool, i64)>,
     followed_since: i64,
     settled_at: i64,
+    /// The movie has played for both of them, with this movie of the partner's. From then on they are together, also when
+    /// one of them pauses and their movies aren't equally long.
+    played_with: Option<i64>,
 }
 
 impl Shared {
@@ -63,6 +66,10 @@ impl Shared {
             .as_ref()
             .is_none_or(|latest| snapshot.seq >= latest.seq)
         {
+            let theirs = snapshot.partner_duration.filter(|_| snapshot.partner_here);
+            if snapshot.playing || self.played_with != theirs {
+                self.played_with = theirs.filter(|_| snapshot.playing);
+            }
             self.latest = Some(snapshot);
         }
     }
@@ -96,7 +103,9 @@ impl Shared {
             _ if !room.partner_here => 1,
             (None, _) => 2,
             (Some(theirs), Some(ours))
-                if !room.playing && (theirs - ours).abs() > SAME_LENGTH_MS =>
+                if !room.playing
+                    && self.played_with != Some(theirs)
+                    && (theirs - ours).abs() > SAME_LENGTH_MS =>
             {
                 3
             }
@@ -440,6 +449,7 @@ mod tests {
             ready: true,
             partner_here: true,
             partner_duration: Some(60_000),
+            partner_joined: 0,
             subtitles: None,
             asks: false,
             partner_asks: false,
@@ -470,6 +480,25 @@ mod tests {
             room(false, 10_000).tick(10_000, false),
             [0.0, -1.0, 1.0, 4.0]
         );
+    }
+
+    #[test]
+    fn stays_together_in_a_pause_when_the_movies_are_not_equally_long() {
+        let mut shared = Shared {
+            duration: Some(60_000),
+            connected: true,
+            ..Shared::default()
+        };
+        let mut hear = |seq, playing, theirs| {
+            let mut news = room(playing, 10_000).latest.unwrap();
+            (news.seq, news.partner_duration) = (seq, Some(theirs));
+            shared.receive(news);
+            shared.status()
+        };
+        assert_eq!(hear(1, false, 90_000), 3); // nobody has started yet
+        assert_eq!(hear(2, true, 90_000), 4);
+        assert_eq!(hear(3, false, 90_000), 4);
+        assert_eq!(hear(4, false, 120_000), 3); // the partner opened another movie
     }
 
     #[test]

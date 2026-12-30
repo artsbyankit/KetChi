@@ -399,7 +399,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         addView(subtitles, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(dim, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(buttons, middle(tv.dp(PLAY_DP + 8)))
-        addView(sayings, middle(tv.dp(PLAY_DP + 8)))
+        addView(sayings, middle(tv.dp(PLAY_DP + 8)).apply { bottomMargin = tv.dp(54) }) // leaves room for the messages below
         sign?.let {
             it.controls = buttons
             addView(it, FrameLayout.LayoutParams(tv.dp(PLAY_DP), tv.dp(PLAY_DP), Gravity.CENTER))
@@ -686,7 +686,8 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             told = true
             // Whoever finds the other one already in the movie follows. Otherwise both would send their place, and the one who
             // has been watching might be pulled to where the other one just opened it.
-            follows = tick.status == Status.TOGETHER || tick.status == Status.DIFFERENT_LENGTHS
+            // Our own phone is no viewer: its room still knows the last movie, which may have been paused.
+            follows = !live.followsPhone && (tick.status == Status.TOGETHER || tick.status == Status.DIFFERENT_LENGTHS)
             party.opened(player.duration, player.currentPosition)
         }
         showPinned()
@@ -840,6 +841,8 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
     }
 
     override fun onClosed() {
+        tv.chat.open(false)
+        tv.chat.place(CHAT_DP, ChatView.ROOM_DP)
         remember()
         gone = true
         main.removeCallbacksAndMessages(null)
@@ -1023,13 +1026,6 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         val listed = what == Over.LANGUAGES
         subtitles.isLifted = what != Over.NOTHING && what != Over.END && !listed
         for (view in listOf(ends, timeRow)) view.visibility = if (listed) View.INVISIBLE else View.VISIBLE
-        for (view in listOf(subtitles, pictureSubtitles)) {
-            val place = view.layoutParams as FrameLayout.LayoutParams
-            val room = if (listed) tv.dp(LIST_DP) else 0
-            if (place.marginEnd == room) continue
-            place.marginEnd = room
-            view.layoutParams = place
-        }
         Motion.fade(dim, what == Over.BUTTONS || what == Over.SAYINGS)
         if (what == Over.END) {
             Motion.fade(end, true)
@@ -1053,11 +1049,33 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         if (what != Over.BUTTONS) Motion.fade(buttons, false)
         if (what != Over.SAYINGS) Motion.fade(sayings, false)
         if (what != Over.LANGUAGES) Motion.fade(languages, false)
+        when (what) {
+            Over.SAYINGS -> tv.chat.place(CHAT_DP, 184)
+            Over.BUTTONS -> tv.chat.place(CHAT_DP, 130) // below the button for messages
+            Over.BAR -> tv.chat.place(232, 150) // above the small picture
+            else -> tv.chat.place(CHAT_DP, ChatView.ROOM_DP)
+        }
         tv.chat.open(what == Over.SAYINGS)
+        makeWay()
         if (what != Over.END) Motion.fade(end, false)
         showPlaying()
         showTime()
         hideSoon()
+    }
+
+    /** Raised above the time bar, the subtitles would meet the list or the messages. So they go beside them. */
+    fun makeWay() {
+        val room = when (shown) {
+            Over.LANGUAGES -> tv.dp(LIST_DP)
+            Over.SAYINGS, Over.BUTTONS -> tv.chat.across
+            else -> 0
+        }
+        for (view in listOf(subtitles, pictureSubtitles)) {
+            val place = view.layoutParams as FrameLayout.LayoutParams
+            if (place.marginEnd == room) continue
+            place.marginEnd = room
+            view.layoutParams = place
+        }
     }
 
     private fun hideSoon() {
@@ -1196,6 +1214,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         const val LATE_MS = 1_500L
         const val PREVIEW_DP = 240
         const val LIST_DP = 380
+        const val CHAT_DP = 104 // above the time bar
         const val NO_ANSWER_MS = 12_000L
         const val SETTLE_MS = 1_000L
         const val BEGINNING_MS = 10_000L

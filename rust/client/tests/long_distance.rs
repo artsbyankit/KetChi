@@ -591,3 +591,88 @@ async fn a_phone_in_between_costs_little() {
         assert!(passed.1 < 3.0, "a player would stop");
     }
 }
+
+/// Another release of the same movie is often a few seconds longer. A pause still has to stop both.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pause_stops_both_even_if_their_movies_differ() {
+    let url = slow_link(start_relay().await, Duration::from_millis(60)).await;
+    let (mut a, mut b) = (Phone::join(&url, 1), Phone::join(&url, 2));
+    a.party.opened(7_200_000, 0);
+    b.party.opened(7_190_000, 0);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+    // Before they begin, they are told.
+    assert_eq!(a.status(), Status::DifferentLengths);
+
+    a.act(true, 0.0);
+    watch(&mut a, &mut b, Duration::from_secs(3)).await;
+    assert!(a.playing && b.playing);
+    let at = b.position;
+    b.act(false, at);
+    watch(&mut a, &mut b, Duration::from_secs(2)).await;
+    assert!(!a.playing && !b.playing);
+    assert_eq!((a.status(), b.status()), (Status::Together, Status::Together));
+    assert!((a.position - b.position).abs() <= 40.0);
+}
+
+/// A line that all connections share, such as a home's upload.
+async fn narrow_link(relay: SocketAddr, bytes_per_second: f64) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let free_at = Arc::new(tokio::sync::Mutex::new(tokio::time::Instant::now()));
+    tokio::spawn(async move {
+        while let Ok((phone, _)) = listener.accept().await {
+            let Ok(relay) = TcpStream::connect(relay).await else { continue };
+            let ((mut from_phone, mut to_phone), (mut from_relay, mut to_relay)) =
+                (phone.into_split(), relay.into_split());
+            let free_at = free_at.clone();
+            tokio::spawn(async move {
+                let mut buffer = [0; 4096];
+                while let Ok(n @ 1..) = from_phone.read(&mut buffer).await {
+                    let until = {
+                        let mut free_at = free_at.lock().await;
+                        *free_at = (*free_at).max(tokio::time::Instant::now())
+                            + Duration::from_secs_f64(n as f64 / bytes_per_second);
+                        *free_at
+                    };
+                    tokio::time::sleep_until(until).await;
+                    if to_relay.write_all(&buffer[..n]).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            tokio::spawn(async move { tokio::io::copy(&mut from_relay, &mut to_phone).await });
+        }
+    });
+    format!("http://{address}")
+}
+
+/// Asked for all at once, no piece would arrive in time, and all of them would begin anew for ever.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_movie_comes_through_slow_internet_too() {
+    let relay = start_relay().await;
+    // 1.2 Mbit/s
+    let host = Phone::join(&narrow_link(relay, 150_000.0).await, 1);
+    let guest = Phone::join(&slow_link(relay, Duration::from_millis(40)).await, 2);
+    host.party.opened(7_200_000, 0);
+    guest.party.ask_for_movie();
+    sleep(Duration::from_secs(1)).await;
+    host.party.offer_movie(60_000_000, Arc::new(|_, length| Ok(vec![7; length])));
+    sleep(Duration::from_secs(1)).await;
+    let reader = guest.party.movie_reader();
+    let (came, longest) = tokio::task::spawn_blocking(move || {
+        let (began, mut at, mut last, mut longest) = (Instant::now(), 0, Instant::now(), 0f64);
+        while began.elapsed() < Duration::from_secs(55) {
+            if let Some(part) = reader.read(at, Duration::from_millis(200)) {
+                at += part.len() as u64;
+                longest = longest.max(last.elapsed().as_secs_f64());
+                last = Instant::now();
+            }
+        }
+        (at, longest.max(last.elapsed().as_secs_f64()))
+    })
+    .await
+    .unwrap();
+    let used = came as f64 / (55.0 * 150_000.0);
+    println!("{:.0}% of the line used, longest wait {longest:.1} s", used * 100.0);
+    assert!(used > 0.75 && longest < 15.0);
+}

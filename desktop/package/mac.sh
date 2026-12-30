@@ -8,7 +8,7 @@ if pgrep -f "$PWD/$out/KetChi.app/" >/dev/null; then
     exit 1
 fi
 . package/build.sh
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+version=$(sed -n 's/^name=//p' ../version.properties | tr -d '\r')
 mkdir -p "$out"
 app=$out/KetChi.app
 new=$out/new.app

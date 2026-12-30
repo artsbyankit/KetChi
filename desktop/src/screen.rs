@@ -423,7 +423,7 @@ impl Screen {
         if look::row(ui, &mut self.art, Some("set_delete"), "Delete our messages", "", None) {
             self.pages.push(Page::DeleteMessages);
         }
-        let version = concat!("Version ", env!("CARGO_PKG_VERSION"), ", an early test");
+        let version = concat!("Version ", env!("KETCHI_VERSION"), ", an early test");
         if look::row(ui, &mut self.art, Some("set_about"), "About KetChi", version, None) {
             self.pages.push(Page::About);
         }

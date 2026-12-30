@@ -15,6 +15,10 @@ use crate::{Connection, POLL_TIMEOUT, RETRY_AFTER};
 
 /// Pieces on their way at once. Far-apart phones need several to use their full speed.
 const AHEAD: u64 = 8;
+/// They share one line. If a piece takes longer than this, fewer are asked for at once, long before the relay gives up on them.
+const TOO_LONG: Duration = Duration::from_secs(8);
+/// This quickly, there is room for one more.
+const QUICK: Duration = Duration::from_secs(3);
 const KEEP_BEHIND: u64 = 8;
 /// Players come back to the first and last pieces, where the file is described.
 const KEEP_AT_ENDS: u64 = 2;
@@ -65,11 +69,13 @@ enum Slot {
 impl Connection {
     pub(crate) async fn fetch_movie(&self, mut requests: mpsc::UnboundedReceiver<Request>) {
         let mut slots: BTreeMap<u64, Slot> = BTreeMap::new();
-        let mut coming = JoinSet::new();
+        let mut coming: JoinSet<(u64, Option<Vec<u8>>, Duration)> = JoinSet::new();
         let mut waiting: Option<Request> = None;
         // After a jump only a little is fetched, so that the piece that's needed comes soon. It
         // doubles with each piece that is read in order.
         let mut ahead = 1;
+        // How many the connection can carry in time. It begins with few, as nobody knows yet how fast it is.
+        let mut limit = 2;
         let mut latest = 0;
         let mut offered = 0;
         loop {
@@ -79,8 +85,16 @@ impl Connection {
                     None => std::future::pending().await, // the party ends with the other tasks
                 },
                 Some(done) = coming.join_next(), if !coming.is_empty() => {
-                    if let Ok((piece, content)) = done {
-                        slots.insert(piece, Slot::Here(Arc::new(content)));
+                    if let Ok((piece, content, took)) = done {
+                        if content.is_none() || took > TOO_LONG {
+                            limit = (limit / 2).max(1);
+                        } else if took < QUICK {
+                            limit = (limit + 1).min(AHEAD);
+                        }
+                        match content {
+                            Some(content) => slots.insert(piece, Slot::Here(Arc::new(content))),
+                            None => slots.remove(&piece), // and it is asked for again
+                        };
                     }
                 }
             }
@@ -101,7 +115,7 @@ impl Connection {
                 ahead = 1;
             }
             latest = first;
-            let end = pieces.min(first + ahead);
+            let end = pieces.min(first + ahead.min(limit));
             slots.retain(|piece, slot| {
                 if (first.saturating_sub(KEEP_BEHIND)..first + AHEAD).contains(piece) {
                     return true;
@@ -154,15 +168,18 @@ impl Connection {
     }
 }
 
-async fn fetch(http: reqwest::Client, url: String, piece: u64) -> (u64, Vec<u8>) {
-    loop {
-        let content = async {
-            let reply = http.get(&url).timeout(PIECE_TIMEOUT).send().await?;
-            reply.error_for_status()?.bytes().await
-        };
-        match content.await {
-            Ok(content) => return (piece, content.to_vec()),
-            Err(_) => tokio::time::sleep(RETRY_AFTER).await,
+/// A piece and how long it took, or nothing after a failure.
+async fn fetch(http: reqwest::Client, url: String, piece: u64) -> (u64, Option<Vec<u8>>, Duration) {
+    let began = tokio::time::Instant::now();
+    let content = async {
+        let reply = http.get(&url).timeout(PIECE_TIMEOUT).send().await?;
+        reply.error_for_status()?.bytes().await
+    };
+    match content.await {
+        Ok(content) => (piece, Some(content.to_vec()), began.elapsed()),
+        Err(_) => {
+            tokio::time::sleep(RETRY_AFTER).await;
+            (piece, None, began.elapsed())
         }
     }
 }

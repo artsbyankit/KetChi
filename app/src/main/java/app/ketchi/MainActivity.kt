@@ -3402,7 +3402,7 @@ class MainActivity : ComponentActivity() {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED && party != null) {
+            if (playbackState == Player.STATE_ENDED && party != null && opened) {
                 if (partnerIsHere && visits == null) rememberMovie()
                 showFaces(true)
             }
@@ -3501,7 +3501,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun savePosition() {
-        if (party == null) return
+        if (party == null || !opened) return // the place from last time stays
         // A finished movie starts from the beginning next time.
         val position = if (player.playbackState == Player.STATE_ENDED) 0 else player.currentPosition
         prefs.edit().putLong("position:$watched", position).apply()
@@ -3515,7 +3515,8 @@ class MainActivity : ComponentActivity() {
 
     private fun leaveParty() {
         val leaving = party ?: return
-        val finished = watched.takeIf { !streaming && player.playbackState == Player.STATE_ENDED }
+        // A file that can't be played also ends, at once. Nobody has seen that movie.
+        val finished = watched.takeIf { !streaming && opened && player.playbackState == Player.STATE_ENDED }
         savePosition()
         showFaces(false)
         call?.end()
