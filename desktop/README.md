@@ -43,7 +43,8 @@ You need Rust 1.95 or newer.
 - **Linux:** first `sudo apt install build-essential pkg-config libmpv2 libwayland-dev libxkbcommon-dev libgl1-mesa-dev`, then
   `cargo build --release`.
 
-`.github/workflows/desktop.yml` builds and tests all three on GitHub. It has never run yet, as it isn't on GitHub.
+The scripts in `package/` make what people download, on the system it is for: `mac.sh`, `linux.sh` and `windows.sh`. They stop if the
+name of whoever builds it is inside. `.github/workflows/desktop.yml` tests and packs all three on GitHub.
 
 ## Try it alone
 

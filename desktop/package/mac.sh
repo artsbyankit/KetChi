@@ -7,14 +7,7 @@ if pgrep -f "$PWD/$out/KetChi.app/" >/dev/null; then
     echo "KetChi from $out is open. Close it, or name another folder."
     exit 1
 fi
-# Without this, the program would say where on this Mac it was built, with the user's name in it.
-cargo_home=${CARGO_HOME:-$HOME/.cargo}
-source=$(cd .. && pwd)
-split=$(printf '\037')
-export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$cargo_home=/cargo${split}--remap-path-prefix=$source=/ketchi${split}--remap-path-prefix=$HOME=/home"
-export CFLAGS="-ffile-prefix-map=$cargo_home=/cargo"
-cargo build --release --locked
-built=$(cargo metadata --no-deps --format-version 1 | sed 's/.*"target_directory":"\([^"]*\)".*/\1/')/release/KetChi
+. package/build.sh
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 mkdir -p "$out"
 app=$out/KetChi.app
@@ -48,10 +41,6 @@ cat > "$new/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 cp THIRD-PARTY-LICENSES.txt ../LICENSE "$new/Contents/Resources/"
-if grep -aqF "$HOME" "$new/Contents/MacOS/KetChi"; then
-    echo "The program contains $HOME. It must not be given to anybody."
-    exit 1
-fi
 codesign --force --sign - "$new" 2>/dev/null
 rm -rf "$app"
 mv "$new" "$app"

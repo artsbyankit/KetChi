@@ -1,13 +1,19 @@
-# Builds and tests the desktop app on all three systems. It publishes nothing: the results are only attached to the run.
+# Tests and packs the desktop app on all three systems. It publishes nothing: the packages are only attached to the run.
 name: desktop
 
 on:
   workflow_dispatch:
   push:
+    branches: [main] # and so not once more for a tag
     paths: ["desktop/**", "rust/**", ".github/workflows/desktop.yml"]
 
 permissions:
   contents: read
+
+# A newer push makes the older run pointless.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -15,12 +21,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: macos-14, name: mac-apple-chip }
+          - { system: macos-15, name: mac } # with an Apple chip
           - { system: windows-2022, name: windows }
           - { system: ubuntu-24.04, name: linux }
     runs-on: ${{ matrix.system }}
     defaults:
       run:
+        shell: bash
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
@@ -28,17 +35,27 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmpv2 libwayland-dev libxkbcommon-dev libgl1-mesa-dev libxkbcommon-x11-0 pkg-config
+          sudo apt-get install -y libmpv2 libwayland-dev libxkbcommon-dev libgl1-mesa-dev libxkbcommon-x11-0 pkg-config xvfb
       - run: rustup toolchain install stable --profile minimal
       # On Linux the player tests must not be skipped quietly. The other two systems have no mpv here.
       - name: Test
-        run: cargo test --locked
-        env:
-          KETCHI_NEEDS_MPV: ${{ runner.os == 'Linux' && '1' || '' }}
-      - run: cargo build --release --locked
+        run: ${{ runner.os == 'Linux' && 'KETCHI_NEEDS_MPV=1' || '' }} cargo test --locked --no-fail-fast
+      - name: Pack
+        run: package/${{ matrix.name }}.sh dist
       - uses: actions/upload-artifact@v4
         with:
           name: KetChi-${{ matrix.name }}
-          path: |
-            desktop/target/release/KetChi
-            desktop/target/release/KetChi.exe
+          path: desktop/dist/KetChi-*
+          if-no-files-found: error
+      # Last, so that the package is there to look at if this fails.
+      - name: Does the packed app open its window?
+        if: runner.os == 'Linux'
+        run: |
+          tar -xzf dist/KetChi-linux-*.tar.gz -C "$RUNNER_TEMP"
+          export KETCHI_SILENT=1 KETCHI_FOLDER="$RUNNER_TEMP/ketchi"
+          code=0
+          timeout -k 5 15 xvfb-run -a "$RUNNER_TEMP"/KetChi-linux-x86_64/KetChi > window.log 2>&1 || code=$?
+          cat window.log
+          echo "ended with $code (124 means that it was still open)"
+          test "$code" = 124
+          ! grep -E "KetChi can't|isn't on this computer|doesn't work|panicked" window.log

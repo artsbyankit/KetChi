@@ -135,7 +135,7 @@
     <string name="update_allow_yes">Open that page</string>
     <string name="update_allow_none">This TV has no such page. Look in its settings under Apps, Security, Unknown sources.</string>
     <string name="update_part">Fetching the new KetChi, %d%%</string>
-    <string name="update_asks">Now choose Update on the next page.</string>
+    <string name="update_asks">Now choose Update on the next page. KetChi closes for that, so open it again afterwards.</string>
     <string name="update_no_room">This TV doesn\'t have enough room for the update.</string>
     <string name="update_not_ours">That file wasn\'t the real KetChi, so it was deleted. Try again later.</string>
     <string name="lighter_making">Slow internet, so your bunny gets a smaller picture now</string>
