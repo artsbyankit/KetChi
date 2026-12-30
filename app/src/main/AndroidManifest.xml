@@ -14,6 +14,8 @@
     <!-- To share the screen during a call. Android asks every time. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- To update itself. Android asks before every installation. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- The heartbeat while holding hands. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- So this phone keeps its TV and the partner in step while its screen is off. -->

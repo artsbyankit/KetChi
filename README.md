@@ -13,6 +13,7 @@
 <p align="center">
   For phones with Android 11 or newer ·
   <a href="https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi-TV.apk">For Android TV</a> ·
+  <a href="https://github.com/artsbyankit/KetChi/releases/tag/v0.3.0">Beta for TV and computers</a> ·
   <a href="CHANGELOG.md">What changed</a> ·
   <a href="PRIVACY.md">Privacy</a> ·
   <a href="docs/DEVELOPING.md">Work on KetChi</a>

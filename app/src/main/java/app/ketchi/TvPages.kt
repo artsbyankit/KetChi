@@ -286,6 +286,7 @@ class TvPages(private val activity: Activity, private val pages: Pages, private 
             status.setText(
                 when {
                     !tv.isThere -> R.string.tv_away
+                    tv.isDetour -> R.string.tv_detour
                     tv.isTogether -> R.string.tv_together
                     now?.movie != null -> R.string.tv_alone
                     else -> R.string.tv_ready

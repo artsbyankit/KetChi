@@ -19,6 +19,9 @@ const KEEP_BEHIND: u64 = 8;
 /// Players come back to the first and last pieces, where the file is described.
 const KEEP_AT_ENDS: u64 = 2;
 const PIECE_TIMEOUT: Duration = Duration::from_secs(25);
+/// The relay lets go of a request after twenty seconds.
+pub(crate) const PASS_FOR: Duration = Duration::from_secs(18);
+const PASS_AGAIN: Duration = Duration::from_millis(300);
 
 /// Reads `length` bytes from a position in the movie.
 pub type ReadMovie = Arc<dyn Fn(u64, usize) -> io::Result<Vec<u8>> + Send + Sync>;
@@ -27,6 +30,12 @@ type Piece = Arc<Vec<u8>>;
 pub(crate) struct Request {
     piece: u64,
     reply: Sender<Piece>,
+}
+
+/// A piece for somebody in another room.
+pub(crate) struct Passing {
+    pub(crate) from: u64,
+    pub(crate) reply: Sender<Vec<u8>>,
 }
 
 /// Reads the partner's movie. Use it from the player's loading thread.
@@ -118,6 +127,23 @@ impl Connection {
         }
     }
 
+    /// Fetches pieces for somebody in another room, all at the same time.
+    pub(crate) async fn pass_pieces(&self, mut requests: mpsc::UnboundedReceiver<Passing>) {
+        let mut coming = JoinSet::new();
+        loop {
+            tokio::select! {
+                request = requests.recv() => match request {
+                    Some(Passing { from, reply }) => {
+                        let url = format!("{}/movie/{from}", self.room_url);
+                        coming.spawn(pass_piece(self.http.clone(), url, reply));
+                    }
+                    None => std::future::pending().await, // the party ends with the other tasks
+                },
+                Some(_) = coming.join_next(), if !coming.is_empty() => {}
+            }
+        }
+    }
+
     /// Sends the partner the pieces they ask for, for as long as we offer the movie.
     pub(crate) async fn send_movie(&self) {
         let mut senders = JoinSet::new();
@@ -139,6 +165,23 @@ async fn fetch(http: reqwest::Client, url: String, piece: u64) -> (u64, Vec<u8>)
             Err(_) => tokio::time::sleep(RETRY_AFTER).await,
         }
     }
+}
+
+/// Whoever waits for it gives up after [`PASS_FOR`], and then the piece is asked for again.
+async fn pass_piece(http: reqwest::Client, url: String, reply: Sender<Vec<u8>>) {
+    let _ = tokio::time::timeout(PASS_FOR, async {
+        loop {
+            let content = async { http.get(&url).send().await?.error_for_status()?.bytes().await };
+            match content.await {
+                Ok(content) => {
+                    let _ = reply.send(content.to_vec());
+                    return;
+                }
+                Err(_) => tokio::time::sleep(PASS_AGAIN).await,
+            }
+        }
+    })
+    .await;
 }
 
 async fn send_pieces(connection: Connection) {

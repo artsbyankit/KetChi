@@ -526,3 +526,68 @@ async fn after_a_smaller_copy_is_offered_nothing_comes_from_the_original() {
     .await
     .unwrap();
 }
+
+/// Prints how long a player would wait, directly and with a phone in between. Run it with --nocapture.
+async fn waits(between: bool, jump_every: usize) -> (f64, f64) {
+    const SIZE: usize = 60_000_000;
+    let home = slow_link(start_relay().await, Duration::from_millis(4)).await;
+    let far = slow_link(start_relay().await, Duration::from_millis(50)).await;
+    let id = |n| format!("00000000-0000-4000-8000-00000000000{n}");
+    let tv = Party::join(if between { &home } else { &far }, "HOMETV23", &id(1));
+    let home_phone = Party::join(&home, "HOMETV23", &id(2));
+    let far_phone = Party::join(&far, "COUPLE23", &id(2));
+    let partner = Party::join(&far, if between { "COUPLE23" } else { "HOMETV23" }, &id(3));
+    sleep(Duration::from_millis(500)).await;
+    partner.ask_for_movie();
+    if between {
+        home_phone.ask_for_movie();
+    }
+    sleep(Duration::from_secs(1)).await;
+    let of = |at: u64| (at % 251) as u8;
+    tv.offer_movie(
+        SIZE as u64,
+        Arc::new(move |from, length| {
+            let end = (from + length as u64).min(SIZE as u64);
+            Ok((from..end).map(of).collect())
+        }),
+    );
+    sleep(Duration::from_secs(1)).await;
+    if between {
+        home_phone.pass_movie(&far_phone, SIZE as u64);
+        sleep(Duration::from_secs(1)).await;
+    }
+    let reader = partner.movie_reader();
+    let result = tokio::task::spawn_blocking(move || {
+        let (mut at, mut got, mut longest) = (0usize, 0usize, 0f64);
+        let started = Instant::now();
+        let mut pieces = 0;
+        while got < 25_000_000 {
+            let asked = Instant::now();
+            let part = loop {
+                if let Some(part) = reader.read(at as u64, Duration::from_millis(200)) {
+                    break part;
+                }
+                assert!(asked.elapsed() < Duration::from_secs(60), "nothing for a minute at {at}");
+            };
+            assert!(part.iter().enumerate().all(|(n, byte)| *byte == of((at + n) as u64)), "damaged at {at}");
+            longest = longest.max(asked.elapsed().as_secs_f64());
+            got += part.len();
+            at += part.len();
+            pieces += 1;
+            if jump_every > 0 && pieces % jump_every == 0 || at >= SIZE {
+                at = (at * 7 + 13_000_000) % (SIZE - 1_000_000);
+            }
+        }
+        (got as f64 * 8e-6 / started.elapsed().as_secs_f64(), longest)
+    });
+    result.await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_in_between_costs_little() {
+    for jump_every in [0, 6, 2] {
+        let (direct, passed) = tokio::join!(waits(false, jump_every), waits(true, jump_every));
+        println!("a jump every {jump_every}: direct {:.0} Mbit/s, longest wait {:.1} s; passed on {:.0} Mbit/s, longest wait {:.1} s", direct.0, direct.1, passed.0, passed.1);
+        assert!(passed.1 < 3.0, "a player would stop");
+    }
+}

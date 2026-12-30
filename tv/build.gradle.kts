@@ -84,7 +84,7 @@ val fromPhoneApp by tasks.registering(Sync::class) {
             listOf(
                 "QrCode", "LoaderView",
                 // The connection, exactly as between two phones.
-                "Native", "Party", "PhoneLink", "PartnerMovie", "KeptMovie", "Pieces", "Mended", "WholeFile", "SkyColour", "MovieServer", "Planning", "Post", "Chat", "NextList", "VoiceShape", "Unfinished", "NearbySubtitles", "SubtitleFile", "Titles", "BlackBars", "Introduction", "Ahead", "SecretNotes", "Hearts", "OnlineSubtitles", "SpokenWords",
+                "Native", "Party", "PhoneLink", "PartnerMovie", "KeptMovie", "Pieces", "Mended", "WholeFile", "SkyColour", "MovieServer", "Planning", "Post", "Chat", "NextList", "VoiceShape", "Unfinished", "NearbySubtitles", "SubtitleFile", "Titles", "BlackBars", "Introduction", "Updates", "Ahead", "LighterCopy", "SecretNotes", "Hearts", "OnlineSubtitles", "SpokenWords",
             ).map { "app/ketchi/$it.kt" },
         )
     }
@@ -104,6 +104,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.media3:media3-exoplayer:1.6.1")
+    // Makes a smaller copy of the movie for a partner with slow internet.
+    implementation("androidx.media3:media3-transformer:1.6.1")
     implementation("androidx.media3:media3-ui:1.6.1")
     implementation("androidx.recyclerview:recyclerview:1.3.0")
 }

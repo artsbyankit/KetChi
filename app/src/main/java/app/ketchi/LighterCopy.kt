@@ -91,7 +91,7 @@ class LighterCopy(private val context: Context, private val movie: Uri, duration
                     if (closed) return
                     // Only whole parts get their name, so nobody reads half of one.
                     unfinished.renameTo(file(part))
-                    if (BuildConfig.BUILD_TYPE == "trial") Log.i("KetChiLighter", "part $part: ${file(part).length()} bytes in ${System.currentTimeMillis() - began} ms, ${result.width}x${result.height}")
+                    if (BuildConfig.BUILD_TYPE == "trial" || Log.isLoggable("KetChiLighter", Log.DEBUG)) Log.i("KetChiLighter", "part $part: ${file(part).length()} bytes in ${System.currentTimeMillis() - began} ms, ${result.width}x${result.height}")
                     next()
                 }
 
@@ -125,7 +125,7 @@ class LighterCopy(private val context: Context, private val movie: Uri, duration
 
 /** All of a movie as one smaller file, for sending it ahead. Its [part] goes from 0 to 1. */
 @UnstableApi
-class SmallerFile(context: Context, movie: Uri, target: File) {
+class SmallerFile(context: Context, movie: Uri, target: File, height: Int = HEIGHT, bits: Int = VIDEO_BITS) {
     private val thread = HandlerThread("smaller file").apply { start() }
     private val worker = Handler(thread.looper)
     private var transformer: Transformer? = null
@@ -145,13 +145,13 @@ class SmallerFile(context: Context, movie: Uri, target: File) {
     init {
         target.delete()
         worker.post {
-            transformer = smaller(context, thread.looper).addListener(object : Transformer.Listener {
+            transformer = smaller(context, thread.looper, bits).addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, result: ExportResult) = end(true)
                 override fun onError(composition: Composition, result: ExportResult, exception: ExportException) {
                     Log.w("KetChi", "no smaller copy of this movie", exception)
                     end(false)
                 }
-            }).build().apply { start(inSmall(MediaItem.fromUri(movie)), target.path) }
+            }).build().apply { start(inSmall(MediaItem.fromUri(movie), height), target.path) }
             look()
         }
     }
@@ -184,20 +184,20 @@ private const val AUDIO_BITS = 96_000
 fun smallSize(duration: Long) = duration * (VIDEO_BITS + AUDIO_BITS) / 8_000
 
 @UnstableApi
-private fun smaller(context: Context, looper: Looper) = Transformer.Builder(context)
+private fun smaller(context: Context, looper: Looper, bits: Int = VIDEO_BITS) = Transformer.Builder(context)
     .setLooper(looper)
     .setVideoMimeType(MimeTypes.VIDEO_H264)
     .setAudioMimeType(MimeTypes.AUDIO_AAC)
     .setEncoderFactory(
         DefaultEncoderFactory.Builder(context)
-            .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(VIDEO_BITS).build())
+            .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bits).build())
             .setRequestedAudioEncoderSettings(AudioEncoderSettings.Builder().setBitrate(AUDIO_BITS).build())
             .build(),
     )
 
 @UnstableApi
-private fun inSmall(movie: MediaItem) = EditedMediaItem.Builder(movie)
-    .setEffects(Effects(listOf<AudioProcessor>(toStereo()), listOf<Effect>(Presentation.createForHeight(HEIGHT)))).build()
+private fun inSmall(movie: MediaItem, height: Int = HEIGHT) = EditedMediaItem.Builder(movie)
+    .setEffects(Effects(listOf<AudioProcessor>(toStereo()), listOf<Effect>(Presentation.createForHeight(height)))).build()
 
 /** Films often have six or eight channels, and phones two ears. Voices are in the third. */
 @UnstableApi

@@ -127,6 +127,21 @@
     <string name="react_bubbles">Bubbles</string>
 
     <!-- The three used most, ready to send with one press. At most 100 letters each. -->
+    <string name="update_ready">KetChi %s is ready</string>
+    <string name="update_text">KetChi fetches it, and you only choose Update when Android asks. Your movies and your connection stay.</string>
+    <string name="update_yes">Update now</string>
+    <string name="update_later">Later</string>
+    <string name="update_allow">Android asks once whether KetChi may install its own updates. Turn it on for KetChi on the next page, then press Back.</string>
+    <string name="update_allow_yes">Open that page</string>
+    <string name="update_allow_none">This TV has no such page. Look in its settings under Apps, Security, Unknown sources.</string>
+    <string name="update_part">Fetching the new KetChi, %d%%</string>
+    <string name="update_asks">Now choose Update on the next page.</string>
+    <string name="update_no_room">This TV doesn\'t have enough room for the update.</string>
+    <string name="update_not_ours">That file wasn\'t the real KetChi, so it was deleted. Try again later.</string>
+    <string name="lighter_making">Slow internet, so your bunny gets a smaller picture now</string>
+    <string name="speak">Speak a message</string>
+    <string name="speak_now">What would you like to tell your bunny?</string>
+    <string name="speak_missing">This TV can\'t write down what you say</string>
     <string-array name="messages">
         <item>Wait for me 🥺</item>
         <item>Pause a sec? 🐰</item>

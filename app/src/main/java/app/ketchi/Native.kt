@@ -34,6 +34,20 @@ internal object Native {
     external fun readMovie(reader: Long, at: Long, waitMs: Long): ByteArray?
     external fun closeReader(reader: Long)
 
+    external fun followLoosely(party: Long, on: Boolean)
+
+    // Several people, see Group.kt
+    external fun circle(clientId: String): Long
+    external fun seat(circle: Long, id: Long, name: String, relayUrl: String, code: String): Boolean
+    external fun unseat(circle: Long, id: Long)
+    external fun openedInCircle(circle: Long, duration: Long, position: Long)
+    external fun tickCircle(circle: Long, playing: Boolean, position: Long, buffering: Boolean): LongArray
+    external fun offerToCircle(circle: Long, file: Int, size: Long)
+    external fun shareSubtitlesInCircle(circle: Long, extension: String, content: ByteArray)
+    external fun sendToCircle(circle: Long, id: Long, signal: String)
+    external fun takeFromCircle(circle: Long): String?
+    external fun leaveCircle(circle: Long)
+
     external fun qualityChooser(): Long
     external fun chooseQuality(chooser: Long, available: Int, strained: Boolean): IntArray
     external fun closeChooser(chooser: Long)

@@ -7,9 +7,10 @@
 //! stream one from here. `say <words>` sends a short message.
 
 use std::fs::File;
-use std::io::{BufRead, Read, Seek, SeekFrom, Write};
+use std::io::{BufRead, Write};
+use std::os::unix::fs::FileExt;
 use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ketchi_client::Party;
@@ -76,14 +77,17 @@ fn main() {
         if let Some(path) = line.strip_prefix("offer ") {
             let file = File::open(path).expect("no such file");
             let size = file.metadata().expect("no such file").len();
-            let file = Mutex::new(file);
-            let read = move |from, length| {
-                let mut file = file.lock().unwrap();
-                let mut content = Vec::with_capacity(length);
-                file.seek(SeekFrom::Start(from))?;
-                Read::by_ref(&mut *file)
-                    .take(length as u64)
-                    .read_to_end(&mut content)?;
+            // Exactly as the app reads it, see rust/android.
+            let read = move |from: u64, length: usize| {
+                let mut content = vec![0; length];
+                let mut filled = 0;
+                while filled < length {
+                    match file.read_at(&mut content[filled..], from + filled as u64)? {
+                        0 => break,
+                        count => filled += count,
+                    }
+                }
+                content.truncate(filled);
                 Ok(content)
             };
             party.offer_movie(size, Arc::new(read));

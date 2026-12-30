@@ -74,7 +74,7 @@ class ChatPanel(context: Context, attrs: AttributeSet?) : LinearLayout(context, 
     fun showRecording(millis: Long?, loud: Float = 0f) {
         val mic = findViewById<View>(R.id.chatMic)
         if (millis == null) {
-            field.setHint(R.string.say_hint)
+            field.setHint(hint)
             mic.animate().scaleX(1f).scaleY(1f).setDuration(300).interpolator = Motion.SPRING
             return
         }
@@ -183,17 +183,20 @@ class ChatPanel(context: Context, attrs: AttributeSet?) : LinearLayout(context, 
     }
 
     private var overMovie = true
+    private var hint = R.string.say_hint
     private var keyboard = 0
     private var edges = Insets.NONE
 
     val isWriting get() = isOpen && keyboard > 0
 
     /** Over a movie it opens at the end of the screen, right below its button. */
-    fun open(before: List<ChatLine>, overMovie: Boolean) {
+    fun open(before: List<ChatLine>, overMovie: Boolean, toAll: Boolean = false) {
         this.overMovie = overMovie
-        findViewById<View>(R.id.chatPin).visibility = if (overMovie) VISIBLE else GONE
-        pen?.visibility = if (overMovie) VISIBLE else GONE
-        secret?.visibility = if (overMovie) VISIBLE else GONE
+        hint = if (toAll) R.string.say_hint_all else R.string.say_hint
+        field.setHint(hint)
+        findViewById<View>(R.id.chatPin).visibility = if (overMovie && !toAll) VISIBLE else GONE
+        pen?.visibility = if (overMovie && !toAll) VISIBLE else GONE
+        secret?.visibility = if (overMovie && !toAll) VISIBLE else GONE
         dress()
         lines.removeAllViews()
         shown.clear()

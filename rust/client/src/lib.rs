@@ -3,7 +3,9 @@
 //! The app calls [`Party::tick`] about ten times a second with what its player is doing, and gets
 //! back what the player should do. All networking happens on a background thread.
 
+mod circle;
 mod clock;
+mod loose;
 mod mail;
 mod plan;
 mod signals;
@@ -11,7 +13,7 @@ mod stream;
 
 use std::collections::VecDeque;
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use ketchi_core::{
@@ -21,6 +23,7 @@ use ketchi_core::{
 use reqwest::StatusCode;
 use tokio::sync::{mpsc, Notify};
 
+pub use circle::{Circle, Order, Presence, MOST_GUESTS};
 pub use stream::{MovieReader, ReadMovie};
 
 pub use mail::{receive_mail, send_mail, MailError};
@@ -98,6 +101,12 @@ struct Shared {
     room_full: bool,
     /// Actions the relay hasn't confirmed yet. Until it has, older snapshots must not undo them.
     unconfirmed: u32,
+    /// The last state of ours that went to the relay, to tell it from the partner's.
+    sent: Option<(bool, i64)>,
+    /// How often the partner has gone, or closed the movie.
+    absences: u32,
+    /// For a guest among several, whom the others don't wait for.
+    loose: Option<loose::Loose>,
     duration: Option<i64>,
     position: i64,
     /// The player's speed is changed to close a gap.
@@ -127,6 +136,14 @@ impl Shared {
             .is_none_or(|latest| snapshot.seq >= latest.seq)
         {
             self.subtitles.offered = snapshot.subtitles;
+            let ready = |room: &Snapshot| room.partner_here && room.partner_duration.is_some();
+            let left = |room: &Snapshot| {
+                ready(room)
+                    && (!ready(&snapshot) || room.partner_joined != snapshot.partner_joined)
+            };
+            if self.latest.as_ref().is_some_and(left) {
+                self.absences += 1;
+            }
             self.latest = Some(snapshot);
         }
     }
@@ -161,9 +178,6 @@ impl Shared {
     }
 }
 
-/// How long someone passing a movie on waits for a piece, before the partner has to ask again.
-const PASS_WAIT: Duration = Duration::from_millis(500);
-const PASS_TRIES: u32 = 40;
 
 pub struct Party {
     shared: Arc<Mutex<Shared>>,
@@ -172,6 +186,7 @@ pub struct Party {
     offered: Arc<Notify>,
     movie_requests: mpsc::UnboundedSender<stream::Request>,
     signals: mpsc::UnboundedSender<String>,
+    passing: mpsc::UnboundedSender<stream::Passing>,
 }
 
 struct Queued {
@@ -218,6 +233,7 @@ impl Party {
         let (signals, signals_to_send) = mpsc::unbounded_channel();
         let subtitles_changed = Arc::new(Notify::new());
         let offered = Arc::new(Notify::new());
+        let (passing, to_pass) = mpsc::unbounded_channel();
         let connection = Connection {
             http: reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(10))
@@ -235,7 +251,7 @@ impl Party {
                 .enable_all()
                 .build()
                 .expect("could not start the network thread")
-                .block_on(connection.run(queue, wanted_pieces, signals_to_send));
+                .block_on(connection.run(queue, wanted_pieces, to_pass, signals_to_send));
         });
         Party {
             shared,
@@ -244,6 +260,7 @@ impl Party {
             offered,
             movie_requests,
             signals,
+            passing,
         }
     }
 
@@ -269,23 +286,17 @@ impl Party {
     /// Hands the movie that we may stream here on to someone in another room, without keeping it. For a phone between
     /// its own TV and the partner.
     pub fn pass_movie(&self, to: &Party, size: u64) {
-        // One piece at a time: a reader answers only its latest question.
-        let reader = Mutex::new(self.movie_reader());
+        // The partner asks for several pieces at once, and each one is fetched as soon as it is asked for. One after the other,
+        // every piece would wait for all those before it, and on slow Wi-Fi the partner's movie would stop all the time.
+        let passing = self.passing.clone();
         to.offer_movie(
             size,
-            Arc::new(move |from, length| {
-                let reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
-                let mut content = Vec::with_capacity(length);
-                let mut patience = PASS_TRIES;
-                while content.len() < length && from + (content.len() as u64) < size {
-                    match reader.read(from + content.len() as u64, PASS_WAIT) {
-                        Some(part) => content.extend(part),
-                        None if patience == 0 => return Err(io::ErrorKind::TimedOut.into()),
-                        None => patience -= 1,
-                    }
-                }
-                content.truncate(length);
-                Ok(content)
+            Arc::new(move |from, _| {
+                let (reply, answer) = std::sync::mpsc::channel();
+                let _ = passing.send(stream::Passing { from, reply });
+                answer
+                    .recv_timeout(stream::PASS_FOR)
+                    .map_err(|_| io::ErrorKind::TimedOut.into())
             }),
         );
     }
@@ -367,6 +378,15 @@ impl Party {
         self.viewer_acted(playing, position);
     }
 
+    /// Among several people nobody waits for this phone. When it has to load, it goes on where it is for a while before it
+    /// jumps to the others; otherwise a slow connection would only ever load.
+    pub fn follow_loosely(&self, on: bool) {
+        let mut shared = lock(&self.shared);
+        if on != shared.loose.is_some() {
+            shared.loose = on.then(Default::default);
+        }
+    }
+
     /// Sends our subtitles to the partner. We then keep ours, whatever the partner has.
     pub fn share_subtitles(&self, subtitles: Subtitles) {
         let mut shared = lock(&self.shared);
@@ -412,16 +432,31 @@ impl Party {
             return tick;
         };
         tick.playing = Some(room.playing);
+        let mut loose = shared.loose;
+        if let (Some(loose), true) = (&mut loose, room.playing) {
+            let relay_now = clock::now() + shared.clock_offset;
+            let target = target_position(true, room_position, room.at, relay_now, duration);
+            loose.follow(clock::now(), buffering, target - position);
+        }
         // While playing, jumping would only start the loading over. While paused it's needed once.
         if !buffering || !room.playing {
             let relay_now = clock::now() + shared.clock_offset;
             let target = target_position(room.playing, room_position, room.at, relay_now, duration);
             match correction(room.playing, shared.correcting, position, target) {
+                Correction::Jump
+                    if room.playing
+                        && loose
+                            .as_mut()
+                            .is_some_and(|loose| !loose.may_jump(clock::now(), target - position)) =>
+                {
+                    tick.speed = if target > position { 1.05 } else { 0.95 };
+                }
                 Correction::Jump => tick.seek = Some(target),
                 Correction::Speed(speed) => tick.speed = speed,
             }
         }
         shared.correcting = tick.speed != 1.0;
+        shared.loose = loose;
         tick
     }
 
@@ -459,6 +494,7 @@ impl Connection {
         self,
         queue: mpsc::UnboundedReceiver<Queued>,
         wanted_pieces: mpsc::UnboundedReceiver<stream::Request>,
+        to_pass: mpsc::UnboundedReceiver<stream::Passing>,
         signals_to_send: mpsc::UnboundedReceiver<String>,
     ) {
         tokio::select! {
@@ -466,6 +502,7 @@ impl Connection {
             _ = self.send_actions(queue) => {}
             _ = self.exchange_subtitles() => {}
             _ = self.fetch_movie(wanted_pieces) => {}
+            _ = self.pass_pieces(to_pass) => {}
             _ = self.send_signals(signals_to_send) => {}
             _ = self.receive_signals() => {}
             _ = async {
@@ -614,7 +651,11 @@ impl Connection {
                 lock(&self.shared).unconfirmed -= 1;
             }
 
-            let result = self.post(&waiting[0].current()).await;
+            let action = waiting[0].current();
+            if let Action::State { playing, position } = action {
+                lock(&self.shared).sent = Some((playing, position));
+            }
+            let result = self.post(&action).await;
             if result.as_ref().is_err_and(|error| error.status().is_none()) {
                 tokio::time::sleep(RETRY_AFTER).await;
                 continue;

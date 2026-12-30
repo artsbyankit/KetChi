@@ -3,6 +3,8 @@
     <!-- For the phone, wherever it is. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- To update itself. Android asks before every installation. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- To list the movies on this TV. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"

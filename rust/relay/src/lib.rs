@@ -145,6 +145,7 @@ impl Room {
                 text: text.clone(),
                 mine: from == id,
             }),
+            partner_joined: partner.map_or(0, |m| m.joined),
         }
     }
 

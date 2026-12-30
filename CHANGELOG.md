@@ -1,5 +1,14 @@
 # What changed
 
+## 0.3.0
+
+A beta for Android TV and computers. The phone app stays at 0.2.3 for now and works with it.
+
+- Your bunny's messages show on the TV while you watch
+- Answer by speaking into the remote's microphone
+- Your TV can update itself: it says when there's a new version, and you only choose Install
+- New: KetChi on a computer. Pair, watch in step, stream to each other, write messages. Without calls for now
+
 ## 0.2.3
 
 - Send a movie ahead, for example overnight, in full quality or with a smaller picture. Your bunny says yes once, it waits for Wi-Fi and the charger, and goes on by itself after a break

@@ -29,6 +29,9 @@ class PlanCard(
 ) {
     private var plan: Plan? = null
     private var newDate: Long? = null
+
+    /** We are at this friend's instead of the partner's. */
+    var friend: String? = null
     val partnerMovie get() = plan?.partnerMovie
 
     /** They use a browser, so a movie can't go from one to the other. */
@@ -119,7 +122,10 @@ class PlanCard(
         partnerOnline = plan?.online == true
         dressPartner(plan?.watching == true)
         if (plan == null) return
-        ui.partner.setText(
+        val friend = friend
+        if (friend != null) {
+            ui.partner.text = activity.getString(if (plan.watching) R.string.friend_watching else if (plan.online) R.string.friend_online else R.string.friend_offline, friend)
+        } else ui.partner.setText(
             when {
                 plan.watching -> R.string.partner_watching
                 plan.online -> R.string.partner_online

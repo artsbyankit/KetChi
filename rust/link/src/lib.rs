@@ -10,12 +10,13 @@
 mod pair;
 
 use std::io;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use iroh::endpoint::{presets, Connection, QuicTransportConfig};
-use iroh::{Endpoint, EndpointId, SecretKey};
+use iroh::endpoint::{presets, Connection, LocalTransportAddr, QuicTransportConfig};
+use iroh::{Endpoint, EndpointId, SecretKey, TransportAddr};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
@@ -272,6 +273,23 @@ impl Link {
         State::Paired { reach }
     }
 
+    /// Whether what we send stays in this home network, because the other device is in it too.
+    pub fn is_at_home(&self) -> bool {
+        let connection = self.shared.connection.borrow().clone();
+        connection.is_some_and(|link| {
+            link.paths().iter().any(|path| {
+                let ours = match path.local_addr() {
+                    LocalTransportAddr::Ip(ours) => *ours,
+                    _ => None,
+                };
+                match path.remote_addr() {
+                    TransportAddr::Ip(theirs) => path.is_selected() && same_home(theirs.ip(), ours),
+                    _ => false,
+                }
+            })
+        })
+    }
+
     /// Shows a code for the partner to type in.
     pub fn invite(&self) {
         self.send(Command::Invite { new_code: false });
@@ -416,6 +434,15 @@ async fn run(
         }
     }
     let _ = tokio::time::timeout(Duration::from_secs(2), endpoint.close()).await;
+}
+
+/// Addresses that never leave a home, or for IPv6 the same network as ours.
+fn same_home(theirs: IpAddr, ours: Option<IpAddr>) -> bool {
+    match (theirs.to_canonical(), ours.map(|ours| ours.to_canonical())) {
+        (IpAddr::V4(theirs), _) => theirs.is_private() || theirs.is_link_local(),
+        (IpAddr::V6(theirs), Some(IpAddr::V6(ours))) => theirs.segments()[..4] == ours.segments()[..4],
+        (IpAddr::V6(theirs), _) => theirs.is_unique_local() || theirs.is_unicast_link_local(),
+    }
 }
 
 async fn open(shared: &Shared) -> Result<Endpoint, Failure> {
@@ -610,6 +637,17 @@ async fn join(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_home_network_is_recognised() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert!(same_home(ip("192.168.0.5"), None));
+        assert!(same_home(ip("::ffff:192.168.0.5"), None));
+        assert!(same_home(ip("2001:db8:1:2::5"), Some(ip("2001:db8:1:2::9"))));
+        assert!(!same_home(ip("2001:db8:1:3::5"), Some(ip("2001:db8:1:2::9"))));
+        assert!(!same_home(ip("2001:db8:1:2::5"), None));
+        assert!(!same_home(ip("203.0.113.7"), Some(ip("192.168.0.6"))));
+    }
 
     /// What is recorded today shouldn't become readable with a quantum computer one day.
     #[tokio::test]

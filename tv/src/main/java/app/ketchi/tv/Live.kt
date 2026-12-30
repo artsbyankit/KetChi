@@ -1,5 +1,6 @@
 package app.ketchi.tv
 
+import android.util.Log
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -30,9 +31,12 @@ class Live private constructor(private val context: Context) : Post.Reader {
     /** What happens on the screen because of the phone. */
     interface Listener {
         fun onReaction(reaction: Reaction) {}
-        fun onMessage(words: String) {}
+        fun onMessage(words: String, ours: Boolean) {}
         fun onCommand(command: JSONObject) {}
         fun onStateChanged() {}
+
+        /** The partner would like a smaller picture, as this one comes too slowly. */
+        fun onAskLighter() {}
 
         /** On a second screen: whether the partner is watching as well, which only the phone knows. */
         fun onTogether(on: Boolean) {}
@@ -142,6 +146,11 @@ class Live private constructor(private val context: Context) : Post.Reader {
         direct = if (isSecondScreen && PhoneLink.knowsDirect(context)) PhoneLink.ofDirect(context).state() as? LinkState.Paired else null
         if ((wasDirect == null) != (direct == null)) leaveMovie() // from now on this movie is in another room
         val direct = direct
+        // For testing: adb shell setprop log.tag.KetChiRoute DEBUG
+        if (Log.isLoggable("KetChiRoute", Log.DEBUG) && (new != shownNew || direct != wasDirect)) {
+            shownNew = new
+            Log.d("KetChiRoute", "phone ${(new as? LinkState.Paired)?.run { "$reach, at home $atHome" }}, partner ${direct?.reach}")
+        }
         if (direct != null && new is LinkState.Paired) return followBoth(new, direct)
         leaveRemote()
         if (new !is LinkState.Paired) {
@@ -165,7 +174,7 @@ class Live private constructor(private val context: Context) : Post.Reader {
         val tick = party.tick(listener?.position() ?: 0, listener?.isLoading() ?: false)
         status = tick.status
         hear(party, fromPhone)
-        party.takeMessage()?.let { listener?.onMessage(it) }
+        party.takeMessage()?.let { listener?.onMessage(it, ours = false) }
         listener?.onTick(tick)
     }
 
@@ -203,6 +212,7 @@ class Live private constructor(private val context: Context) : Post.Reader {
     }
 
     private var shownReach: Reach? = null
+    private var shownNew: LinkState? = null
 
     private fun leaveRemote() {
         remote?.leave()
@@ -229,6 +239,9 @@ class Live private constructor(private val context: Context) : Post.Reader {
                 // Without the phone in between, both others hear of it from here.
                 if (isDirect) (if (fromPhone) party else remote)?.sendSignal(message.toString())
             }
+            "chat" -> hearChat(message, fromPhone)
+            // Their internet is too slow for the original. A phone in between passes on what it gets.
+            "lighter?" -> if (!fromPhone || !isSecondScreen) listener?.onAskLighter()
             "ring" -> if (!isDirect || !fromPhone) send("end") // a TV has no camera
             "together" -> if (followsPhone && fromPhone) listener?.onTogether(message.optBoolean("on"))
             "asleep" -> listener?.onAsleep(message.optLong("at"))
@@ -264,13 +277,36 @@ class Live private constructor(private val context: Context) : Post.Reader {
         if (isDirect) sendPhone("react") { put("what", reaction.name) }
     }
 
+    private val heard = mutableListOf<String>()
+
+    /** The same message can come from the partner and from our own phone. */
+    private fun hearChat(message: JSONObject, fromPhone: Boolean) {
+        val id = message.optString("id")
+        if (id.isNotEmpty() && id in heard) return
+        heard += id
+        while (heard.size > 100) heard.removeAt(0)
+        listener?.onMessage(message.getString("words"), ours = fromPhone && message.optBoolean("ours"))
+    }
+
+    /** A reply from this TV. On a second screen our own phone keeps it in the chat, and sends it on if we don't meet the partner. */
     fun say(words: String) {
-        post.send(Letter.SAY, words)
+        val id = UUID.randomUUID().toString().take(8)
+        heard += id
+        listener?.onMessage(words, ours = true)
+        val fill: JSONObject.() -> Unit = { put("id", id).put("words", words).put("ours", true) }
+        when {
+            isDirect && party != null -> {
+                send("chat", fill)
+                sendPhone("chat") { fill().run { put("sent", true) } }
+            }
+            isSecondScreen -> sendPhone("chat", fill)
+            else -> post.send(Letter.SAY, words)
+        }
     }
 
     override fun onLetter(letter: Letter) {
         when (letter.kind) {
-            Letter.SAY -> listener?.onMessage(letter.text)
+            Letter.SAY -> listener?.onMessage(letter.text, ours = false)
             SECOND -> isSecondScreen = letter.text == "on"
         }
     }

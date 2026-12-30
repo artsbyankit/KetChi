@@ -61,6 +61,14 @@ class OwnTv private constructor(private val context: Context) {
 
     /** What the TV knows about that. Null when it has begun another movie or visit. */
     private var toldTogether: Boolean? = null
+
+    /** The movie takes a detour over this phone, which is in another network than the TV. */
+    val isDetour: Boolean
+        get() {
+            val now = link.state() as? LinkState.Paired ?: return false
+            return hasMovie && together && now.reach != Reach.OFFLINE && !now.atHome
+        }
+
     val isTogether get() = if (state?.direct == true) state?.together == true else together
 
     /** The TV has a movie open, and this phone has to stay between it and the partner. */
@@ -214,7 +222,16 @@ class OwnTv private constructor(private val context: Context) {
                 onReaction(it)
             }
             "asleep" -> couple?.sendSignal(message.toString())
+            "chat" -> message.getString("words").take(2_000).ifBlank { null }?.let { onChat(it, message.optBoolean("sent")) }
         }
+    }
+
+    /** We have said something to our TV. The second one is whether the partner has it already. */
+    var onChat = { _: String, _: Boolean -> }
+
+    /** A message from the partner, or one of ours, for whoever looks at the TV. */
+    fun showChat(id: String, words: String, ours: Boolean) {
+        tv?.sendSignal(JSONObject().put("type", "chat").put("id", id).put("words", words).put("ours", ours).toString())
     }
 
     // ---- The remote ----
@@ -245,6 +262,8 @@ class OwnTv private constructor(private val context: Context) {
         val now = SystemClock.elapsedRealtime()
         val answer = Introduction.answer(context)
         val id = state.directId
+        // Through this phone, the TV's movie travels twice, perhaps even over mobile data. So the partner is asked by itself, once.
+        if (!Introduction.wasOffered(context) && PhoneLink.of(context).state() is LinkState.Paired) introducing = true
         when {
             introducing && id != null -> {
                 introducing = false

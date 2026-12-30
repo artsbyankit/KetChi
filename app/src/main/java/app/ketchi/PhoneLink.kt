@@ -17,7 +17,7 @@ sealed interface LinkState {
     data class Failed(val reason: String) : LinkState
 
     /** [address] is on this phone; everything sent there goes to the partner, encrypted. */
-    data class Paired(val reach: Reach, val address: String, val room: String) : LinkState
+    data class Paired(val reach: Reach, val address: String, val room: String, val atHome: Boolean = false) : LinkState
 
     val isPairing get() = this is Inviting || this is Asked || this is Looking || this is AwaitingYes || this is Failed
 }
@@ -53,7 +53,7 @@ class PhoneLink private constructor(context: Context, folder: File) {
             "awaitingYes" -> LinkState.AwaitingYes(json.getString("pictures"))
             "failed" -> LinkState.Failed(json.getString("reason"))
             "paired" -> LinkState.Paired(
-                Reach.valueOf(json.getString("reach").uppercase()), json.getString("address"), json.getString("room"),
+                Reach.valueOf(json.getString("reach").uppercase()), json.getString("address"), json.getString("room"), json.optBoolean("home"),
             )
             else -> LinkState.Alone
         }
@@ -112,6 +112,17 @@ class PhoneLink private constructor(context: Context, folder: File) {
         fun ofDirect(context: Context): PhoneLink = direct ?: synchronized(this) {
             direct ?: PhoneLink(context.applicationContext, File(context.filesDir, "direct").apply(File::mkdirs)).also { direct = it }
         }
+
+        private val friends = mutableMapOf<Int, PhoneLink>()
+
+        /** To a friend, see [Friends]. Every one of them has a file of its own, so none can take the partner's place. */
+        fun ofFriend(context: Context, slot: Int): PhoneLink = synchronized(this) {
+            friends.getOrPut(slot) { PhoneLink(context.applicationContext, File(context.filesDir, "friends/$slot").apply(File::mkdirs)) }
+        }
+
+        fun knowsFriend(context: Context, slot: Int) = isPaired(File(context.filesDir, "friends/$slot/link.json"))
+
+        fun wakeFriends() = synchronized(this) { friends.values.forEach(PhoneLink::wake) }
 
         fun knowsDirect(context: Context) = File(context.filesDir, "direct/link.json").exists()
 

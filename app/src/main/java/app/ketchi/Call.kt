@@ -293,6 +293,18 @@ class Call(
     var onAskLighter = {}
     var onLighter = { _: Int -> }
 
+    /** Theirs is a TV with too little memory for that. */
+    var onNoLighter = {}
+
+    /** A message for a TV, which gets no letters. */
+    fun sendChat(id: String, words: String, from: String = "") =
+        send("chat") { put("id", id).put("words", words).apply { if (from.isNotEmpty()) put("from", from) } }
+
+    /** Friends of ours watch too, see [Group]. */
+    fun sayCompany() = send("company")
+
+    var onCompany = {}
+
     /** Our finger on the movie, see [HandsView]. */
     fun hand(x: Float, y: Float, on: Boolean) =
         send("hand") { put("x", (x * 1_000).roundToInt()).put("y", (y * 1_000).roundToInt()).put("on", on) }
@@ -361,7 +373,9 @@ class Call(
                 onDrawing(List(minOf(points.length(), 400)) { points.getInt(it) / 1_000f }, message.getBoolean("ends"))
             }
             "lighter?" -> onAskLighter()
-            "lighter" -> onLighter(message.getInt("parts").coerceIn(0, 2_000))
+            "lighter" -> if (message.optBoolean("cannot")) onNoLighter() else onLighter(message.getInt("parts").coerceIn(0, 2_000))
+            "chat" -> onChat(message.optString("id"), message.getString("words"), message.optString("from"))
+            "company" -> onCompany()
             "hand" -> onHand(
                 message.getInt("x").coerceIn(0, 1_000) / 1_000f, message.getInt("y").coerceIn(0, 1_000) / 1_000f, message.getBoolean("on"),
             )

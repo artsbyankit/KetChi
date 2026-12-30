@@ -1,6 +1,8 @@
 //! The functions declared in Native.kt. Kotlin holds a party as a number: a pointer that is valid
 //! from `join` until `leave`. All calls come from Android's main thread.
 
+mod circle;
+
 use std::fs::File;
 use std::mem::ManuallyDrop;
 use std::os::fd::FromRawFd;
@@ -14,7 +16,7 @@ use jni::JNIEnv;
 
 use ketchi_client::{
     fingerprint, receive_mail, send_mail, update_plan, MailError, MovieReader, Party, PlanError,
-    Status, Subtitles,
+    ReadMovie, Status, Subtitles,
 };
 use ketchi_core::{
     chapters, gaps, pick_subtitles, PlanUpdate, QualityChooser, SubtitleFormat, Talk, QUALITIES,
@@ -206,8 +208,14 @@ unsafe extern "system" fn Java_app_ketchi_Native_offerMovie(
     file: jint,
     size: jlong,
 ) {
+    party(handle).offer_movie(size.max(0) as u64, movie_file(file));
+}
+
+/// # Safety
+/// `file` must be an open file descriptor that nobody else closes.
+unsafe fn movie_file(file: jint) -> ReadMovie {
     let file = File::from_raw_fd(file);
-    let read = move |from: u64, length: usize| {
+    Arc::new(move |from: u64, length: usize| {
         let mut content = vec![0; length];
         let mut filled = 0;
         while filled < length {
@@ -218,8 +226,7 @@ unsafe extern "system" fn Java_app_ketchi_Native_offerMovie(
         }
         content.truncate(filled);
         Ok(content)
-    };
-    party(handle).offer_movie(size.max(0) as u64, Arc::new(read));
+    })
 }
 
 /// Where each part of a smaller copy begins in what the partner reads. A part is never this long.
@@ -674,6 +681,7 @@ unsafe extern "system" fn Java_app_ketchi_Native_linkState(
         .and_then(|mut state| {
             state["address"] = link.address().into();
             state["room"] = link.room().into();
+            state["home"] = link.is_at_home().into();
             env.new_string(state.to_string()).ok()
         })
         .map_or(std::ptr::null_mut(), |state| state.into_raw())

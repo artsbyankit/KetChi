@@ -92,7 +92,9 @@ private fun Context.line(direction: Int, gap: Int, views: Array<out View>) = Lin
 }
 
 /** Reactions, and the three most used messages, which get pinned. All in one row that holds still. Nobody has to type with a remote. */
-class Sayings(context: Context, react: (Reaction) -> Unit, send: (String) -> Unit) : LinearLayout(context) {
+class Sayings(context: Context, react: (Reaction) -> Unit, send: (String) -> Unit, speak: () -> Unit) : LinearLayout(context) {
+    /** Typing with a remote is no fun, but it has a microphone. */
+    private val speaking = context.iconButton(R.drawable.microphone, R.string.speak, size = 50) { speak() }
     private val reactions = Reaction.entries.map { reaction ->
         val button = if (reaction.picture != null) {
             context.iconButton(reaction.picture, reaction.title, size = 50) { react(reaction) }.apply {
@@ -119,11 +121,11 @@ class Sayings(context: Context, react: (Reaction) -> Unit, send: (String) -> Uni
     }
     private val messages = resources.getStringArray(R.array.messages).map { message ->
         context.button(message) { send(message) }.apply {
-            textSize = 18f
+            textSize = 17f
             minHeight = 0
             minimumHeight = 0
             maxLines = 1
-            setPadding(context.dp(14), 0, context.dp(14), 0)
+            setPadding(context.dp(11), 0, context.dp(11), 0)
             layoutParams = LayoutParams(WRAP_CONTENT, context.dp(50))
         }
     }
@@ -131,12 +133,12 @@ class Sayings(context: Context, react: (Reaction) -> Unit, send: (String) -> Uni
     init {
         gravity = Gravity.CENTER
         clipChildren = false
-        addView(context.row(*(reactions + messages).toTypedArray(), gap = 6))
+        addView(context.row(*(listOf(speaking) + reactions + messages).toTypedArray(), gap = 4))
     }
 
     /** Where the remote starts. */
-    fun choose() = reactions.first().requestFocus()
+    fun choose() = speaking.requestFocus()
 
     /** For when they appear. */
-    fun pop() = Motion.pop(reactions + messages)
+    fun pop() = Motion.pop(listOf(speaking) + reactions + messages)
 }

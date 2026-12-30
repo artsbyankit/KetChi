@@ -44,6 +44,9 @@ pub struct Snapshot {
     /// A message that stays on both screens until either of them takes it down.
     #[serde(default)]
     pub pinned: Option<Pinned>,
+    /// Different after every time the partner came in. 0 from a KetChi before 0.2.4.
+    #[serde(default)]
+    pub partner_joined: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

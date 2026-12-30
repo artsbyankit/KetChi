@@ -21,6 +21,7 @@ object Introduction {
     private const val ASKED = "tvAsked"
     private const val ANSWER = "tvAnswer"
     private const val GUEST = "tvGuest"
+    private const val OFFERED = "tvOffered"
 
     private fun prefs(context: Context) = context.getSharedPreferences("introduction", Context.MODE_PRIVATE)
 
@@ -52,9 +53,12 @@ object Introduction {
     // ---- With the TV in our room ----
 
     fun ask(context: Context, tv: String) {
-        prefs(context).edit().putString(ASKED, tv).remove(ANSWER).apply()
+        prefs(context).edit().putString(ASKED, tv).putBoolean(OFFERED, true).remove(ANSWER).apply()
         Post.of(context).send(ASK, tv)
     }
+
+    /** Asked at least once for this TV. After a no, only the user asks again. */
+    fun wasOffered(context: Context) = prefs(context).run { getBoolean(OFFERED, false) || contains(ASKED) }
 
     /** We wait for the partner's yes. */
     fun isAsked(context: Context) = prefs(context).run { contains(ASKED) && !contains(ANSWER) }
@@ -64,8 +68,9 @@ object Introduction {
 
     /** Our TV is no longer ours. */
     fun takeBack(context: Context) {
-        val tv = prefs(context).getString(ASKED, null) ?: return
-        prefs(context).edit().remove(ASKED).remove(ANSWER).apply()
+        val tv = prefs(context).getString(ASKED, null)
+        prefs(context).edit().remove(ASKED).remove(ANSWER).remove(OFFERED).apply()
+        if (tv == null) return
         Post.of(context).send(GONE, tv)
     }
 

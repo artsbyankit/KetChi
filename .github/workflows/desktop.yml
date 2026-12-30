@@ -1,0 +1,44 @@
+# Builds and tests the desktop app on all three systems. It publishes nothing: the results are only attached to the run.
+name: desktop
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["desktop/**", "rust/**", ".github/workflows/desktop.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-14, name: mac-apple-chip }
+          - { system: windows-2022, name: windows }
+          - { system: ubuntu-24.04, name: linux }
+    runs-on: ${{ matrix.system }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: What Linux needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv2 libwayland-dev libxkbcommon-dev libgl1-mesa-dev libxkbcommon-x11-0 pkg-config
+      - run: rustup toolchain install stable --profile minimal
+      # On Linux the player tests must not be skipped quietly. The other two systems have no mpv here.
+      - name: Test
+        run: cargo test --locked
+        env:
+          KETCHI_NEEDS_MPV: ${{ runner.os == 'Linux' && '1' || '' }}
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KetChi-${{ matrix.name }}
+          path: |
+            desktop/target/release/KetChi
+            desktop/target/release/KetChi.exe

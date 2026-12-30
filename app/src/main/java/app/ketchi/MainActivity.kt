@@ -181,7 +181,10 @@ class MainActivity : ComponentActivity() {
     private val chat get() = post.chat
     private val reader = object : Post.Reader {
         override fun onLetter(letter: Letter) = when (letter.kind) {
-            Letter.SAY -> hear(ChatLine(letter.id, letter.text, ours = false, System.currentTimeMillis()))
+            Letter.SAY -> {
+                if (PhoneLink.knowsTv(this@MainActivity)) ownTv.showChat(letter.id, letter.text, ours = false)
+                hear(ChatLine(letter.id, letter.text, ours = false, System.currentTimeMillis()))
+            }
             Letter.LOVE -> loved(letter.about, letter.text == "on")
             Letter.NEXT, Letter.NEXT_DONE -> heardOfMovie(letter)
             SecretNotes.FOUND -> secretFound(letter.about)
@@ -223,6 +226,21 @@ class MainActivity : ComponentActivity() {
     private var toldIncomplete: Uri? = null
     private val ownTv by lazy { OwnTv.of(this) }
     private val tvPages by lazy { TvPages(this, pages, ::codeIn) }
+    private val friendsPages by lazy { FriendsPages(this, pages, ::codeIn, ::openElsewhere, ::visit) }
+
+    /** The friends in our movie. */
+    private var group: Group? = null
+
+    /** The friend whose movie we watch, or want to. */
+    private var visits: Friend? = null
+
+    /** The partner has friends in the movie, until this moment unless they say so again. */
+    private var companyUntil = 0L
+
+    /** What everybody in the movie wrote. It is never mixed with what the two of us wrote, and gone afterwards. */
+    private val groupLines = mutableListOf<ChatLine>()
+    private var toldFriendsAt = 0L
+    private var toldPartnerAt = 0L
     private var celebratedAt = -4_000L
     private var clouds: ObjectAnimator? = null
     private val recorder by lazy { VoiceRecorder(this) }
@@ -363,7 +381,8 @@ class MainActivity : ComponentActivity() {
         recorder.onSound = { millis, loud -> ui.chatPanel.showRecording(millis, loud) }
         recorder.onFull = ::sendRecording
         VoicePlayer.onSpeaking = ::quieten
-        ui.chatPanel.onLove = {
+        ui.chatPanel.onLove = love@{
+            if (it in groupLines) return@love // the others don't get these
             chat.love(it.id, it.loved)
             post.send(Letter.LOVE, if (it.loved) "on" else "off", about = it.id)
         }
@@ -432,6 +451,8 @@ class MainActivity : ComponentActivity() {
                     call?.routeVoice()
                     followLink()
                     tvPages.follow()
+                    friendsPages.follow()
+                    tellFriends()
                     if (++blinks % 5 == 0 && party == null && pages.isEmpty) (ui.logo.drawable as Animatable).start()
                     ownTv.phoneIsWatching = party != null
                     // During the movie too, so a partner on the first screen sees that we're there.
@@ -442,8 +463,9 @@ class MainActivity : ComponentActivity() {
                     }
                     askAboutTheirTv()
                     followAhead()
+                    planCard.friend = visits?.name
                     if (!readingMovie) {
-                        planCard.refresh(relay(), code(), clientId(), movieInfo.takeUnless { streaming } ?: tvMovie(), watching = party != null || tvMovie() != null, isTv = atTheirTv)
+                        planCard.refresh(relay(), code(), clientId(), if (visits != null) null else movieInfo.takeUnless { streaming } ?: tvMovie(), watching = party != null || tvMovie() != null, isTv = atTheirTv || visits != null)
                     }
                     if (party == null && !readingMovie) {
                         findPartnersMovie()
@@ -466,7 +488,7 @@ class MainActivity : ComponentActivity() {
                     ui.callTile.full -> Call.View.FULL
                     else -> Call.View.SOFT
                 }
-                if (party != null) lookForSecrets()
+                if (party != null && visits == null) lookForSecrets()
                 if (party != null) ui.subtitles.second = second?.at(player.currentPosition).orEmpty()
                 if (party != null && (player is VlcPlayer || lighterParts > 0)) ui.subtitles.say(linesForVlc()?.at(player.currentPosition).orEmpty())
                 if (ui.chatPanel.isOpen) ui.chatPanel.showWaiting(post.isWaiting)
@@ -589,7 +611,10 @@ class MainActivity : ComponentActivity() {
         sheet.show()
     }
 
-    private fun meetingPlace() = (if (atTheirTv) PartnersTv.place(this) else null) ?: linkState as? LinkState.Paired
+    private fun meetingPlace(): LinkState.Paired? {
+        visits?.let { return Friends.place(this, it.slot) }
+        return (if (atTheirTv) PartnersTv.place(this) else null) ?: linkState as? LinkState.Paired
+    }
 
     /** What our TV plays, as that is what the partner needs to have too. */
     private fun tvMovie() = if (PhoneLink.knowsTv(this) && party == null) ownTv.state?.takeIf { it.duration > 0 && !it.direct }?.info else null
@@ -602,11 +627,15 @@ class MainActivity : ComponentActivity() {
 
     /** Says where the two of them are, and offers the one thing to do next. */
     private fun showNextStep() {
+        visits?.let { return showVisit(it) }
         showCarryOn()
         val chosen = streaming || movieInfo != null || readingMovie
         val together = planCard.together
         val theirs = planCard.describePartnerMovie()
         val step = when {
+            // The movie doesn't need the partner then.
+            movieInfo != null && !streaming && friendsPages.guests().isNotEmpty() && !planCard.partnerOnline ->
+                Step(R.string.friends_start, getString(R.string.friends_start_text), R.string.do_start, R.string.do_call_over)
             chosen && waitsForPartner() ->
                 Step(R.string.step_away, getString(R.string.step_partner_offline), R.string.do_call_over)
             together == Together.OFFLINE && !waitsForPartner() -> Step(R.string.step_offline, getString(R.string.step_offline_text))
@@ -646,7 +675,102 @@ class MainActivity : ComponentActivity() {
         Motion.say(ui.heading, getString(step.heading))
         Motion.say(ui.explanation, step.text)
         showAction(ui.primary, step.primary)
-        showAction(ui.secondary, step.secondary)
+        // Whoever has a movie chosen can always take another one.
+        showAction(ui.secondary, step.secondary ?: R.string.do_choose_other.takeIf { chosen && step.primary != null })
+    }
+
+    // ---- At a friend's ----
+
+    private fun visit(friend: Friend) {
+        visits = friend
+        hopsBack = false
+        showNextStep()
+    }
+
+    private fun showVisit(friend: Friend) {
+        ui.carryOn.visibility = View.GONE
+        ui.carryOnLine.visibility = View.GONE
+        ui.carryOnClose.visibility = View.GONE
+        val ready = Friends.place(this, friend.slot) != null && planCard.friend == friend.name && planCard.partnerWaits && planCard.partnerMovie != null
+        Motion.say(ui.heading, getString(if (ready) R.string.friend_ready else R.string.friend_wait, friend.name))
+        Motion.say(ui.explanation, if (ready) getString(R.string.friend_ready_text, planCard.describePartnerMovie()) else getString(R.string.friend_wait_text))
+        showAction(ui.primary, R.string.do_join.takeIf { ready })
+        showAction(ui.secondary, R.string.friend_back)
+    }
+
+    private fun endVisit() {
+        visits = null
+        planCard.friend = null
+        showNextStep()
+    }
+
+    /** They see on their first screen that they can hop in. */
+    private fun tellFriends() {
+        val now = SystemClock.elapsedRealtime()
+        val guests = friendsPages.guests()
+        if (guests.isEmpty() || now - toldFriendsAt < TELL_FRIENDS_MS) return
+        toldFriendsAt = now
+        Group.tell(this, clientId(), guests, movieInfo.takeUnless { streaming }, watching = group != null)
+    }
+
+    /** Not only the two of us. What we write then goes to everybody. */
+    private fun isCrowd() = group?.hasCompany == true || isGuest()
+
+    /** Several people watch, and somebody else has the movie. Then nobody waits for this phone. */
+    private fun isGuest() = visits != null || SystemClock.elapsedRealtime() < companyUntil
+
+    private fun gather(uri: Uri) {
+        val guests = friendsPages.guests()
+        if (streaming || visits != null || guests.isEmpty()) return
+        val new = Group(this, clientId(), guests)
+        group = new
+        toldFriendsAt = 0
+        toldPartnerAt = 0
+        try {
+            contentResolver.openFileDescriptor(uri, "r")?.let(new::offerMovie)
+        } catch (_: IOException) {
+            // Then it doesn't open here either.
+        } catch (_: SecurityException) {
+        }
+        new.onOrder = { playing, position ->
+            player.playWhenReady = playing
+            player.seekTo(position)
+            shareState() // the partner follows, as if it had been us
+        }
+        new.onHere = { friend, here -> Toast.makeText(this, getString(if (here) R.string.friend_joined else R.string.friend_left, friend.name), Toast.LENGTH_LONG).show() }
+        new.onReaction = {
+            call?.react(it)
+            showReaction(it)
+        }
+        new.onChat = { from, id, words ->
+            call?.sendChat(id, words, from)
+            hearAll(from, id, words)
+        }
+    }
+
+    private fun followGroup() {
+        val group = group ?: return
+        group.follow(player.playWhenReady, player.currentPosition, player.playbackState == Player.STATE_BUFFERING, if (opened) player.duration else 0)
+        val now = SystemClock.elapsedRealtime()
+        if (group.hasCompany && partnerIsHere && now - toldPartnerAt > COMPANY_LASTS_MS / 3) {
+            toldPartnerAt = now
+            call?.sayCompany()
+        }
+    }
+
+    private fun sayToAll(words: String) {
+        val line = ChatLine(UUID.randomUUID().toString().take(8), words, ours = true, System.currentTimeMillis())
+        groupLines += line
+        group?.say(line.id, words)
+        call?.sendChat(line.id, words)
+        if (ui.chatPanel.isOpen) ui.chatPanel.add(line) else ui.said.show(words, ours = true)
+    }
+
+    private fun hearAll(from: String, id: String, words: String) {
+        val named = if (from.isEmpty()) words else getString(R.string.group_line, from, words)
+        val line = ChatLine(id, named, ours = false, System.currentTimeMillis())
+        groupLines += line
+        hear(line)
     }
 
     private class Step(val heading: Int, val text: String, val primary: Int? = null, val secondary: Int? = null)
@@ -661,6 +785,7 @@ class MainActivity : ComponentActivity() {
                 R.string.do_invite -> showPairing()
                 R.string.do_new -> startOver()
                 R.string.do_call_over -> callOver()
+                R.string.friend_back -> endVisit()
                 else -> joinParty()
             }
         }
@@ -673,17 +798,33 @@ class MainActivity : ComponentActivity() {
         val last = if (party != null) null else unfinished.all().firstOrNull { canOpen(it) }
         ui.carryOn.visibility = if (last == null) View.GONE else View.VISIBLE
         ui.carryOnLine.visibility = ui.carryOn.visibility
+        ui.carryOnClose.visibility = ui.carryOn.visibility
         if (last == null) return
         val minutes = maxOf(1, (last.duration - last.position + 30_000) / 60_000)
         val left = if (minutes < 60) getString(R.string.minutes, minutes) else getString(R.string.hours_minutes, minutes / 60, minutes % 60)
         ui.carryOn.showRow(getString(R.string.carry_on), getString(R.string.carry_on_left, titleOf(last.name), left))
         ui.carryOn.setOnClickListener { carryOn(last) }
+        ui.carryOnClose.setOnClickListener { putAway(last) }
     }
 
     /** A streamed one needs the partner, who has it. */
     private fun canOpen(last: UnfinishedMovie) =
         if (last.uri.scheme != PARTNER_SCHEME) isStill(last.uri, last.name)
         else planCard.partnerMovie?.name == last.name || KeptMovie.whole(this, last.name) != null
+
+    /** They don't want to go on with it. The movie itself stays on this phone. */
+    private fun putAway(last: UnfinishedMovie) {
+        unfinished.forgetAll()
+        if (movie == last.uri) {
+            prefs.edit().remove("movie").remove("movie.name").remove("subtitles").apply()
+            movie = null
+            movieInfo = null
+            readingMovie = false
+            subtitles = null
+            showMovieRow(null)
+        } else if (streaming && last.uri.scheme == PARTNER_SCHEME) setStreaming(false)
+        showNextStep()
+    }
 
     private fun carryOn(last: UnfinishedMovie) {
         val uri = if (last.uri.scheme == PARTNER_SCHEME) KeptMovie.whole(this, last.name) else last.uri
@@ -721,6 +862,7 @@ class MainActivity : ComponentActivity() {
             Reach.DIRECT -> R.string.pair_direct
         }
         row(R.string.set_partner, getString(partner), R.drawable.set_partner) { showPairing() }
+        row(R.string.friends_title, getString(R.string.friends_row), R.drawable.set_partner) { friendsPages.show() }
         row(R.string.chat, getString(R.string.chat_detail), R.drawable.set_chat) { openChat() }
         row(R.string.moments, getString(R.string.moments_detail), R.drawable.set_moments) { showMoments() }
         if (linkState is LinkState.Paired && !WaitingCheck.mayTell(this)) {
@@ -823,15 +965,66 @@ class MainActivity : ComponentActivity() {
             Motion.show(ui.update, newer != null)
             if (newer != null) ui.update.text = getString(R.string.update_ready, newer)
             if (now && newer == null) toast(R.string.update_none)
-            if (now && newer != null) openUpdate()
+            // By itself only once for each version. The button above stays.
+            val news = newer != null && party == null && pages.isEmpty && prefs.getString("askedUpdate", null) != newer
+            if (newer != null && (now || news)) {
+                prefs.edit().putString("askedUpdate", newer).apply()
+                openUpdate()
+            }
         }
     }
 
     /** Installs over this one, so the messages and the connection stay. */
-    private fun openUpdate() = Sheet(this, R.string.update_title, R.string.update_text)
-        .primary(R.string.update_yes) { openElsewhere(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.DOWNLOAD))) }
-        .secondary(R.string.share_no)
-        .show()
+    private fun openUpdate() {
+        val newer = ui.update.text
+        Sheet(this, newer.toString(), getString(R.string.update_text))
+            .primary(R.string.update_yes) {
+                if (Updates.mayInstall(this)) return@primary fetchUpdate()
+                // Android asks for this once. Back here, it goes on.
+                Sheet(this, R.string.update_allow, R.string.update_allow_text)
+                    .primary(R.string.update_allow_yes) {
+                        updatesAfterwards = true
+                        openElsewhere(Updates.allowPage(this))
+                    }
+                    .secondary(R.string.share_no)
+                    .show()
+            }
+            .secondary(R.string.share_no)
+            .show()
+    }
+
+    private var updatesAfterwards = false
+
+    private fun fetchUpdate() {
+        var wanted = true
+        val words = TextView(this).apply {
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text))
+            text = getString(R.string.update_part, 0)
+        }
+        val sheet = Sheet(this, getString(R.string.update_coming), getString(R.string.update_then)).custom(words).secondary(R.string.update_stop)
+        sheet.onClosed { wanted = false }
+        sheet.show()
+        lifecycleScope.launch {
+            val problem = withContext(Dispatchers.IO) {
+                var shown = 0
+                Updates.install(applicationContext) { part ->
+                    val percent = (part * 100).toInt()
+                    if (percent != shown) runOnUiThread { words.text = getString(R.string.update_part, percent) }
+                    shown = percent
+                    wanted
+                }
+            }
+            sheet.close()
+            when (problem) {
+                Updates.Problem.NO_INTERNET -> toast(R.string.online_offline)
+                Updates.Problem.NO_ROOM -> toast(R.string.update_no_room)
+                Updates.Problem.NOT_OURS -> toast(R.string.update_not_ours)
+                null -> {} // Android asks now
+            }
+        }
+    }
 
     private fun showAbout() {
         Page(pages, getString(R.string.app_name), getString(R.string.about_text))
@@ -1286,7 +1479,7 @@ class MainActivity : ComponentActivity() {
         ui.callTile.settle(false)
         val calling = state != CallState.NONE && state != CallState.RINGING
         keepCallGoing(calling)
-        callButton.visibility = if (calling) View.GONE else View.VISIBLE
+        callButton.visibility = if (calling || visits != null) View.GONE else View.VISIBLE
         for (button in listOf(hangUp, cameraSwitch, microphoneSwitch)) {
             button.visibility = if (calling) View.VISIBLE else View.GONE
         }
@@ -1536,9 +1729,10 @@ class MainActivity : ComponentActivity() {
             ui.said.clear()
             showUnread(false)
             ui.playerView.hideController()
-            ui.chatPanel.open(lines, overMovie = party != null)
+            val toAll = party != null && isCrowd()
+            ui.chatPanel.open(if (toAll) groupLines.toList() else lines, overMovie = party != null, toAll)
             goBack.isEnabled = true
-            ui.chatPanel.canSpeak = !inCall()
+            ui.chatPanel.canSpeak = !inCall() && !toAll
             if (write) ui.chatPanel.write()
         }
     }
@@ -1839,6 +2033,7 @@ class MainActivity : ComponentActivity() {
 
     private fun react(reaction: Reaction) {
         call?.react(reaction)
+        group?.react(reaction)
         showReaction(reaction)
     }
 
@@ -1913,8 +2108,11 @@ class MainActivity : ComponentActivity() {
 
     private fun say(words: String) {
         if (words.isEmpty()) return
+        if (party != null && isCrowd()) return sayToAll(words)
         val line = ChatLine(post.send(Letter.SAY, words), words, ours = true, System.currentTimeMillis())
         chat.add(line)
+        if (atTheirTv) call?.sendChat(line.id, words)
+        if (PhoneLink.knowsTv(this)) ownTv.showChat(line.id, words, ours = true)
         if (ui.chatPanel.isOpen) {
             ui.chatPanel.add(line)
         } else {
@@ -2056,7 +2254,7 @@ class MainActivity : ComponentActivity() {
 
     /** Once the partner has a movie, or our download of it is done, choose it without being asked. */
     private suspend fun findPartnersMovie() {
-        val theirs = planCard.partnerMovie ?: return
+        val theirs = planCard.partnerMovie?.takeIf { visits == null } ?: return
         if (streaming || movie != null && fileName(movie!!) != null || !library.canSearch()) return
         val found = withContext(Dispatchers.IO) { library.find(theirs) } ?: return
         if (party != null) return
@@ -2216,6 +2414,8 @@ class MainActivity : ComponentActivity() {
         loudness.cancel()
         new.volume = if (::player.isInitialized) player.volume else 1f
         player = new
+        openingSince = 0
+        everReady = false
         makeRoom()
         player.addListener(playerListener)
         ui.playerView.player = SharedPlayer(player, ::countFirst, ::shareState)
@@ -2249,10 +2449,13 @@ class MainActivity : ComponentActivity() {
         val uri = watched
         if (lookedForGaps || streaming || uri == null || player is VlcPlayer) return false
         lookedForGaps = true
+        mending = true
         val position = player.currentPosition
         lifecycleScope.launch {
             val found = withContext(Dispatchers.IO) { findGaps(this@MainActivity, uri) }
             if (party == null || watched != uri) return@launch
+            mending = false
+            openingSince = 0
             if (found.isEmpty()) {
                 if (!switchToVlc()) leaveParty()
                 return@launch
@@ -2262,6 +2465,34 @@ class MainActivity : ComponentActivity() {
             player.prepare()
         }
         return true
+    }
+
+    /** A big movie is being read through. That takes a while. */
+    private var mending = false
+
+    /** Since when this player has been opening our own movie, and whether it ever got there. */
+    private var openingSince = 0L
+    private var everReady = false
+
+    /** No player may load for ever. The second one gets a try, and then they hear that it doesn't work. */
+    private fun checkOpening() {
+        val uri = watched ?: return
+        val now = SystemClock.elapsedRealtime()
+        // Android may hold everything up while they are in another app.
+        val counts = !streaming && !everReady && !mending && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (!counts || openingSince == 0L) {
+            openingSince = now
+            return
+        }
+        val here = uri.scheme == "file" || uri.authority == MediaStore.AUTHORITY
+        if (now - openingSince < if (here) OPENS_WITHIN_MS else OPENS_FAR_WITHIN_MS) return
+        openingSince = now
+        if (switchToVlc()) return
+        leaveParty()
+        Sheet(this, getString(R.string.not_opening), getString(R.string.not_opening_text))
+            .primary(R.string.not_opening_again) { joinParty() }
+            .secondary(R.string.do_choose_other) { askForMovie() }
+            .show()
     }
 
     /** Such as "2 min 10 s". */
@@ -2667,7 +2898,11 @@ class MainActivity : ComponentActivity() {
 
     private fun joinParty() {
         // It has arrived completely by now, so nobody has to wait for the partner's phone.
-        if (streaming) planCard.partnerMovie?.let { KeptMovie.whole(this, it.name) }?.let(::chooseMovie)
+        if (visits != null) {
+            if (meetingPlace() == null) return endVisit()
+            streaming = true // only for now, so it isn't kept as our choice
+        }
+        if (streaming && visits == null) planCard.partnerMovie?.let { KeptMovie.whole(this, it.name) }?.let(::chooseMovie)
         val address = relay() ?: return showPairing()
         val code = code()
         val uri = (if (streaming) Uri.parse("$PARTNER_SCHEME://partner/$code") else movie)
@@ -2691,7 +2926,13 @@ class MainActivity : ComponentActivity() {
             talking = on
             makeRoom()
         }
-        call?.onReaction = ::showReaction
+        call?.onReaction = {
+            group?.react(it)
+            showReaction(it)
+        }
+        companyUntil = 0
+        groupLines.clear()
+        call?.onCompany = { companyUntil = SystemClock.elapsedRealtime() + COMPANY_LASTS_MS }
         partnerHereAt = 0
         call?.onTyping = { showTyping(true) }
         call?.onDictating = ::toast
@@ -2705,10 +2946,23 @@ class MainActivity : ComponentActivity() {
         still.sign(SystemClock.elapsedRealtime())
         call?.onDrawing = ui.drawing::follow
         call?.onHand = ui.hands::follow
+        // Spoken at their TV.
+        call?.onChat = chat@{ id, words, from ->
+            if (isCrowd()) {
+                group?.say(id, words.take(2_000), getString(R.string.group_bunny))
+                return@chat hearAll(from, id, words.take(2_000))
+            }
+            val line = ChatLine(id, words.take(2_000), ours = false, System.currentTimeMillis())
+            chat.add(line)
+            hear(line)
+        }
         askedLighterAt = 0
         lighterParts = 0
+        differsSince = 0
         call?.onAskLighter = ::makeLighter
         call?.onLighter = ::takeLighter
+        call?.onNoLighter = { toast(R.string.slow_cannot) }
+        ranOut = 0
         call?.onCount = { on -> if (on) countDown(ours = false) else ui.count.stop() }
         counted = false
         call?.onProblem = ::toast
@@ -2733,6 +2987,7 @@ class MainActivity : ComponentActivity() {
         askedToShare = false
         gaps = emptyList()
         lookedForGaps = false
+        mending = false
         ranOutAt = 0
         pausedToLoad = false
         shownSubtitles = subtitles.takeUnless { streaming }
@@ -2742,6 +2997,8 @@ class MainActivity : ComponentActivity() {
         routeSound()
         player.playWhenReady = false // the party decides when to start
         if (streaming) joined.askForMovie() else openMovie(uri)
+        gather(uri)
+        callButton.visibility = if (visits != null) View.GONE else View.VISIBLE
         showWatching(true)
         followParty()
     }
@@ -2760,7 +3017,8 @@ class MainActivity : ComponentActivity() {
     private fun openPartnerMovie(party: Party) {
         val size = party.offeredSize() ?: return
         // The whole movie also comes to this phone while they watch, if there's room.
-        val kept = planCard.partnerMovie?.let { KeptMovie.open(this, it, size) }
+        // Not a friend's, though: that is theirs to give away.
+        val kept = planCard.partnerMovie?.takeIf { visits == null }?.let { KeptMovie.open(this, it, size) }
         partnerMovie = PartnerMovie(party, size, kept) { runOnUiThread { toast(R.string.movie_kept) } }
         openMovie(watched ?: return)
     }
@@ -2797,17 +3055,26 @@ class MainActivity : ComponentActivity() {
     private var lighterParts = 0
     private var lighterCopy: LighterCopy? = null
 
-    /** The movie has to come faster than it plays, or it would stop again and again. */
-    private fun askForLighter() {
+    /** How often the movie had to stop because the rest hadn't come yet. */
+    private var ranOut = 0
+
+    /**
+     * The quality never drops by itself. Only when the movie has stopped again and again, and really comes more slowly than it
+     * plays, they may choose the smaller picture. Asked once a movie.
+     */
+    private fun offerLighter() {
         val movie = partnerMovie ?: return
-        if (askedLighterAt > 0 || lighterParts > 0) return
+        if (ranOut < STOPS_BEFORE_ASKING || !pausedToLoad || askedLighterAt > 0 || lighterParts > 0) return
         val length = planCard.partnerMovie?.duration?.takeIf { it > 60_000 } ?: return
         val size = party?.offeredSize() ?: return
         val needs = size * 8_000 / length
         val speed = movie.speed ?: return
-        if (needs < LIGHTER_FROM || speed > needs * 5 / 4) return
-        askedLighterAt = SystemClock.elapsedRealtime() // an older KetChi doesn't answer, and then nothing changes
-        call?.askForLighter()
+        if (needs < LIGHTER_FROM || speed > needs) return
+        askedLighterAt = SystemClock.elapsedRealtime()
+        Sheet(this, getString(R.string.slow_title), getString(R.string.slow_text))
+            .primary(R.string.slow_keep) {}
+            .secondary(R.string.slow_smaller) { call?.askForLighter() } // an older KetChi doesn't answer, and then nothing changes
+            .show()
     }
 
     /** Ours is the phone with the movie. */
@@ -2880,6 +3147,7 @@ class MainActivity : ComponentActivity() {
             if (ranOutAt == 0L) ranOutAt = now
             if (now - ranOutAt > RAN_OUT_MS) {
                 ranOutAt = 0
+                ranOut++
                 pausedToLoad = true
                 party.hold(playing = false)
             }
@@ -2907,7 +3175,10 @@ class MainActivity : ComponentActivity() {
                     null
                 }
             }
-            if (content != null && party === joined) joined.shareSubtitles(file.extension, content)
+            if (content != null && party === joined) {
+                joined.shareSubtitles(file.extension, content)
+                group?.shareSubtitles(file.extension, content)
+            }
         }
     }
 
@@ -2927,6 +3198,9 @@ class MainActivity : ComponentActivity() {
     /** Bring this phone's player in line with the party. */
     private fun followParty() {
         val party = party ?: return
+        checkOpening()
+        if (this.party !== party) return // it never opened, and we left
+        party.followLoosely(isGuest())
         stepOverGap() // before the partner's place could pull us back
         val tick = joinOrLead(party, party.tick(player.currentPosition, player.playbackState == Player.STATE_BUFFERING))
         if (tick.status == Status.ROOM_FULL) {
@@ -2938,17 +3212,22 @@ class MainActivity : ComponentActivity() {
         if (away && !inStep) {
             player.playWhenReady = false
         } else if (tick.playing == true && away) {
-            party.hold(playing = false)
+            if (isGuest()) player.playWhenReady = false else party.hold(playing = false)
         } else if (tick.playing != null && tick.playing != player.playWhenReady) {
             player.playWhenReady = tick.playing
         }
         if (tick.seek != null) player.seekTo(tick.seek)
         if (tick.speed != player.playbackParameters.speed) player.setPlaybackSpeed(tick.speed)
         if (this.party !== party) return // the player found something wrong, and we left
+        followGroup()
         showEndsAt()
         if (streaming && partnerMovie == null) openPartnerMovie(party)
-        if (streaming) waitForStream(party)
-        if (streaming) askForLighter()
+        if (pausedToLoad && isGuest()) {
+            pausedToLoad = false // others have come meanwhile, and they don't wait
+            party.hold(playing = true)
+        }
+        if (streaming && !isGuest()) waitForStream(party)
+        if (streaming && !isGuest()) offerLighter()
         if (!streaming) {
             val asks = party.partnerAsks()
             if (!asks) askedToShare = false
@@ -2974,7 +3253,7 @@ class MainActivity : ComponentActivity() {
         partnerIsHere = here
         if (!here) partnerHereAt = 0 else if (partnerHereAt == 0L) partnerHereAt = SystemClock.elapsedRealtime()
         // An older KetChi shows only the newest message, so give each a moment.
-        if (here && SystemClock.elapsedRealtime() - partnerHereAt > OLD_PARTNER_MS) {
+        if (here && visits == null && SystemClock.elapsedRealtime() - partnerHereAt > OLD_PARTNER_MS) {
             post.takeForOldPartner()?.let(party::say)
             partnerHereAt += 2_000
         }
@@ -2985,7 +3264,7 @@ class MainActivity : ComponentActivity() {
         showWaiting(notOffered)
         stayAwake()
         showEnd()
-        val loading = waiting || pausedToLoad || player.playbackState == Player.STATE_BUFFERING
+        val loading = waiting || pausedToLoad || mending || player.playbackState == Player.STATE_BUFFERING
         ui.loader.show(
             when {
                 loading && ++loadingFor > 1 -> LoaderView.Shape.LOADING // too short to notice otherwise
@@ -3003,6 +3282,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun joinOrLead(party: Party, tick: Tick): Tick {
         val both = tick.status == Status.TOGETHER
+        if (visits != null) ledAlone = false // whoever visits comes to where the others are
         if (both && !inStep) {
             if (hopsBack && tick.playing == null) return tick // where the partner is comes a moment later
             inStep = true
@@ -3040,7 +3320,8 @@ class MainActivity : ComponentActivity() {
 
     private fun stayAwake() {
         // In a call the partner would notice, and in the small window the viewer is doing something else.
-        val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED && !inCall() && !small
+        // Whoever watches with others can doze off without stopping them.
+        val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED && !inCall() && !small && !isGuest()
         if (asleepNote && player.playWhenReady) hideNote()
         val wasAsking = still.isAsking
         val step = still.check(SystemClock.elapsedRealtime(), playing, maxOf(0, player.duration - player.currentPosition))
@@ -3098,7 +3379,7 @@ class MainActivity : ComponentActivity() {
             ui.count.stop()
             return true
         }
-        if (counted || !inStep || call == null || player.currentPosition > 1_500) return false
+        if (counted || !inStep || isGuest() || call == null || player.currentPosition > 1_500) return false
         call?.count(true)
         countDown(ours = true)
         return true
@@ -3122,9 +3403,10 @@ class MainActivity : ComponentActivity() {
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED && party != null) {
-                if (partnerIsHere) rememberMovie()
+                if (partnerIsHere && visits == null) rememberMovie()
                 showFaces(true)
             }
+            if (playbackState == Player.STATE_READY) everReady = true
             if (playbackState != Player.STATE_READY || opened) return
             if (player.duration == C.TIME_UNSET) {
                 // Without a length two phones can't keep in step. VLC may find it.
@@ -3200,15 +3482,17 @@ class MainActivity : ComponentActivity() {
             Status.TOGETHER, Status.ROOM_FULL -> null
         }
         // Whoever watches alone doesn't need to read all the time that they do.
-        // That their movies differ is worth a word too, but not over the whole movie.
+        // That their movies differ is worth a word too, but once per movie. It's only known while both pause, so the time goes on then.
+        // A movie that comes from the partner is the same one.
         val now = SystemClock.elapsedRealtime()
-        if (status != Status.DIFFERENT_LENGTHS || !player.playWhenReady) differsSince = now
-        val quiet = status in ALONE && player.playWhenReady || now - differsSince > WARNS_MS || ui.goodbye.visibility == View.VISIBLE
+        val differs = status == Status.DIFFERENT_LENGTHS
+        if (differs && differsSince == 0L) differsSince = now
+        val said = differs && (streaming || now - differsSince > WARNS_MS)
+        val quiet = status in ALONE && player.playWhenReady || said || ui.goodbye.visibility == View.VISIBLE
         ui.status.visibility = if (message == null || quiet) View.GONE else View.VISIBLE
         if (message != null) ui.status.setText(message)
-        val warning = status == Status.DIFFERENT_LENGTHS
-        ui.status.setBackgroundResource(if (warning) R.drawable.warning else R.drawable.player_pill)
-        ui.status.setTextColor(getColor(if (warning) R.color.on_pastel else R.color.white))
+        ui.status.setBackgroundResource(if (differs) R.drawable.warning else R.drawable.player_pill)
+        ui.status.setTextColor(getColor(if (differs) R.color.on_pastel else R.color.white))
     }
 
     private fun showMessage(message: Int) {
@@ -3221,7 +3505,7 @@ class MainActivity : ComponentActivity() {
         // A finished movie starts from the beginning next time.
         val position = if (player.playbackState == Player.STATE_ENDED) 0 else player.currentPosition
         prefs.edit().putLong("position:$watched", position).apply()
-        val uri = watched ?: return
+        val uri = watched?.takeIf { visits == null } ?: return
         val name = (if (streaming) planCard.partnerMovie?.name else fileName(uri)) ?: return
         if (opened && player.duration > 0) {
             val place = if (player.playbackState == Player.STATE_ENDED) player.duration else player.currentPosition
@@ -3240,6 +3524,15 @@ class MainActivity : ComponentActivity() {
         presence = null
         party = null
         leaving.leave()
+        if (group != null) {
+            Group.tell(this, clientId(), friendsPages.guests(), movie = null, watching = false)
+            friendsPages.closeDoor()
+        }
+        group?.leave()
+        group = null
+        companyUntil = 0
+        groupLines.clear()
+        if (visits != null) streaming = prefs.getBoolean("streaming", false)
         inStep = false
         hopsBack = false
         preview?.close()
@@ -3374,12 +3667,23 @@ class MainActivity : ComponentActivity() {
         if (PhoneLink.knowsTv(this)) ownTv.start()
         ownTv.onChange = tvPages::follow
         ownTv.onReaction = { if (party == null) ui.joy.fanOut(it) }
+        ownTv.onChat = { words, sent ->
+            val id = if (sent) UUID.randomUUID().toString().take(8) else post.send(Letter.SAY, words)
+            val line = ChatLine(id, words, ours = true, System.currentTimeMillis())
+            chat.add(line)
+            if (ui.chatPanel.isOpen) ui.chatPanel.add(line)
+        }
         ui.root.post(::restClouds)
         PairingService.stop(this)
         WaitingCheck.onScreen = true
         WaitingCheck.clear(this)
+        if (updatesAfterwards) {
+            updatesAfterwards = false
+            if (Updates.mayInstall(this)) fetchUpdate()
+        }
         link.wake()
         if (PhoneLink.knowsDirect(this)) PhoneLink.ofDirect(this).wake()
+        PhoneLink.wakeFriends()
         post.reader = reader
         post.start()
         ui.root.post { if (party != null) keepCallGoing(inCall()) }
@@ -3400,7 +3704,8 @@ class MainActivity : ComponentActivity() {
             post.reader = null
             post.stop()
         }
-        if (link.state() is LinkState.Inviting) PairingService.start(this)
+        val friend = PairingService.friend
+        if (link.state() is LinkState.Inviting || friend != null && PhoneLink.ofFriend(this, friend).state() is LinkState.Inviting) PairingService.start(this)
         call?.pauseCamera(true)
         call?.sendAway(true)
         savePosition()
@@ -3408,7 +3713,7 @@ class MainActivity : ComponentActivity() {
         // Leaving the app pauses the movie for both.
         if (party != null && player.playWhenReady) {
             player.pause()
-            shareState()
+            if (!isGuest()) shareState() // the others go on without us
         }
     }
 
@@ -3426,9 +3731,14 @@ class MainActivity : ComponentActivity() {
         /** The movie is looked at ten times a second. More than this was a jump. */
         private const val PASSES_MS = 1_500L
         private const val WARNS_MS = 8_000L
+        private const val OPENS_WITHIN_MS = 15_000L
+        private const val OPENS_FAR_WITHIN_MS = 45_000L // such as Google Drive
+        private const val TELL_FRIENDS_MS = 5_000L
+        private const val COMPANY_LASTS_MS = 15_000L
 
         /** Smaller movies than this, in bits a second, are as small as a copy would be. */
         private const val LIGHTER_FROM = 1_100_000L
+        private const val STOPS_BEFORE_ASKING = 3
         private const val LIGHTER_SLOT = 64L * 1024 * 1024
         private val PICTURE_SIZES = listOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT to R.string.picture_fit,

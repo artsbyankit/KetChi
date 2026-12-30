@@ -1,5 +1,6 @@
 package app.ketchi.tv
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -45,6 +46,7 @@ import app.ketchi.LoaderView
 import app.ketchi.MovieFiles
 import app.ketchi.Bars
 import app.ketchi.KeptMovie
+import app.ketchi.LighterCopy
 import app.ketchi.SubtitleFile
 import java.io.IOException
 import java.io.File
@@ -252,6 +254,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
             live.party?.pin(message)
             show(Over.BUTTONS)
         },
+        speak = tv::speak,
     )
 
     /** Stays through everything until one of the two takes it down: up from the buttons, then OK. */
@@ -661,6 +664,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
 
     private fun beginVisit(party: Party) {
         visit = party
+        dropLighter()
         told = false
         together = false
         asked = false
@@ -776,6 +780,39 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         if (offered) tv.say(tv.getString(R.string.partner_sent))
     }
 
+    private var lighter: LighterCopy? = null
+
+    /** Their internet is slow, so this TV makes a smaller copy while both watch, as a phone would. See [LighterCopy]. */
+    fun makeLighter() {
+        val uri = movie.uri ?: return
+        val party = live.party
+        if (gone || lighter != null || movie.isTheirs || player.duration <= 0) return
+        // It takes a second decoder and an encoder. With 2 GB, Android closed other apps and then KetChi, within two minutes.
+        val memory = ActivityManager.MemoryInfo().also(tv.getSystemService(ActivityManager::class.java)::getMemoryInfo)
+        if (memory.totalMem < LIGHTER_MEMORY) {
+            live.send("lighter") { put("parts", 0).put("cannot", true) }
+            return
+        }
+        val copy = LighterCopy(tv.applicationContext, uri, player.duration) {
+            tv.runOnUiThread {
+                dropLighter()
+                if (gone || live.party !== party) return@runOnUiThread
+                // This TV can't make one of this movie. They get the original again.
+                live.offer(movie)
+                live.send("lighter") { put("parts", 0) }
+            }
+        }
+        lighter = copy
+        party?.offerLighter(copy.folder.path, copy.count)
+        live.send("lighter") { put("parts", copy.count) }
+        tv.say(tv.getString(R.string.lighter_making))
+    }
+
+    private fun dropLighter() {
+        lighter?.close()
+        lighter = null
+    }
+
     private fun acted() {
         if (together) live.party?.viewerActed(player.playWhenReady, position())
         if (live.isSecondScreen) tv.tell()
@@ -807,6 +844,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         gone = true
         main.removeCallbacksAndMessages(null)
         previews.close()
+        dropLighter()
         player.release()
         stream?.close()
         live.isWatching = false
@@ -1015,6 +1053,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         if (what != Over.BUTTONS) Motion.fade(buttons, false)
         if (what != Over.SAYINGS) Motion.fade(sayings, false)
         if (what != Over.LANGUAGES) Motion.fade(languages, false)
+        tv.chat.open(what == Over.SAYINGS)
         if (what != Over.END) Motion.fade(end, false)
         showPlaying()
         showTime()
@@ -1149,6 +1188,7 @@ class PlayerScreen(tv: MainActivity, private var movie: Movie, private val waits
         /** By name, so a new size in the list never changes what somebody chose. */
         const val SIZE = "picture"
         const val LIGHT = "wordsLight"
+        const val LIGHTER_MEMORY = 3_500_000_000L
         const val SIZE_UNTIL_0_1_9 = "pictureSize"
         const val PLAY_DP = 88 // as on the phone
         const val STEP_MS = 10_000L

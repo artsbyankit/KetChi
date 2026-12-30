@@ -32,7 +32,7 @@ class PairingService : Service() {
         notices.createNotificationChannel(
             NotificationChannel(LOUD, getString(R.string.pair_channel_asked), NotificationManager.IMPORTANCE_HIGH),
         )
-        val state = PhoneLink.of(this).state()
+        val state = link().state()
         try {
             ServiceCompat.startForeground(this, NOTICE, notice(state), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } catch (e: RuntimeException) {
@@ -47,8 +47,11 @@ class PairingService : Service() {
         return START_NOT_STICKY
     }
 
+    /** To the partner, or to the friend whose code is open. */
+    private fun link() = friend?.let { PhoneLink.ofFriend(this, it) } ?: PhoneLink.of(this)
+
     private fun look() {
-        val link = PhoneLink.of(this)
+        val link = link()
         val state = link.state()
         val waits = state is LinkState.Inviting || state is LinkState.Asked
         val over = SystemClock.elapsedRealtime() - began > LASTS_MS
@@ -71,7 +74,7 @@ class PairingService : Service() {
         return NotificationCompat.Builder(this, if (asked) LOUD else QUIET)
             .setSmallIcon(R.drawable.heart_small)
             .setColor(getColor(R.color.heart))
-            .setContentTitle(getString(if (asked) R.string.pair_notice_asked else R.string.pair_notice, "${code.take(4)} ${code.drop(4)}"))
+            .setContentTitle(getString(if (asked && friend != null) R.string.friend_asked_title else if (asked) R.string.pair_notice_asked else R.string.pair_notice, "${code.take(4)} ${code.drop(4)}"))
             .setContentText(getString(if (asked) R.string.pair_notice_asked_text else R.string.pair_notice_text))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
@@ -87,6 +90,9 @@ class PairingService : Service() {
         private const val NOTICE = 8
         private const val QUIET = "pairing"
         private const val LOUD = "pairing-asked"
+
+        /** Whose code it is, if not the partner's. */
+        var friend: Int? = null
 
         /** How long a code works after its owner left KetChi or the page with it. */
         const val LASTS_MS = 10 * 60_000L

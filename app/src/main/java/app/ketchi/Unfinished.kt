@@ -31,6 +31,9 @@ class Unfinished(private val prefs: SharedPreferences) {
 
     fun forget(uri: Uri) = save(all().filter { it.uri != uri })
 
+    /** Not just the newest, or the one before it would take its place. */
+    fun forgetAll() = save(emptyList())
+
     private fun save(movies: List<UnfinishedMovie>) {
         val all = JSONArray()
         for (movie in movies) {

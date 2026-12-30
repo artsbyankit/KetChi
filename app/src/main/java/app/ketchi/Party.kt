@@ -18,6 +18,9 @@ class Party(relayUrl: String, code: String, clientId: String) {
 
     fun viewerActed(playing: Boolean, position: Long) = if (over) Unit else Native.viewerActed(handle, playing, position)
 
+    /** Among several people nobody waits for this phone, so it catches up by itself. */
+    fun followLoosely(on: Boolean) = if (over) Unit else Native.followLoosely(handle, on)
+
     /** Pauses or resumes for both at the party's position, which may not be where this player is. */
     fun hold(playing: Boolean) = if (over) Unit else Native.hold(handle, playing)
 

@@ -1,6 +1,7 @@
 package app.ketchi.tv
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -20,6 +22,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import app.ketchi.Updates
 import app.ketchi.Hearts
 import app.ketchi.Tick
 import kotlin.concurrent.thread
@@ -59,6 +62,10 @@ class MainActivity : ComponentActivity(), Live.Listener {
         notice = pill(R.drawable.notice, R.color.on_near)
         root.addView(notice, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = dp(164)
+        })
+        root.addView(chat, FrameLayout.LayoutParams(dp(480), WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+            marginEnd = dp(48)
+            bottomMargin = dp(104) // above the time bar
         })
         curtain = View(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -222,7 +229,32 @@ class MainActivity : ComponentActivity(), Live.Listener {
     private val player get() = pile.lastOrNull()?.screen as? PlayerScreen
 
     override fun onReaction(reaction: Reaction) = reactions.fanOut(reaction)
-    override fun onMessage(words: String) = say(words)
+    override fun onMessage(words: String, ours: Boolean) = chat.add(words, ours)
+
+    /** Over everything, so a message is seen on every screen. */
+    val chat by lazy { ChatView(this) }
+
+    /** Android's own page for listening, with the remote's microphone. What they say is sent as it was understood. */
+    private var speaking = false
+    private val listen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { answer ->
+        speaking = false
+        val words = answer.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
+        if (words.isNotEmpty()) live.say(words)
+    }
+
+    fun speak() {
+        if (!live.isPaired) return
+        val page = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.speak_now))
+        try {
+            speaking = true
+            listen.launch(page)
+        } catch (_: ActivityNotFoundException) {
+            speaking = false
+            say(getString(R.string.speak_missing))
+        }
+    }
     override fun position() = player?.position() ?: 0
     override fun isLoading() = player?.isLoading() == true
 
@@ -254,6 +286,7 @@ class MainActivity : ComponentActivity(), Live.Listener {
     private var listed = emptyList<Movie>()
 
     override fun onTogether(on: Boolean) = player?.showTogether(on) ?: Unit
+    override fun onAskLighter() = player?.makeLighter() ?: Unit
     override fun onAsleep(at: Long) = player?.partnerAsleep(at) ?: Unit
 
     override fun onCommand(command: JSONObject) {
@@ -332,8 +365,22 @@ class MainActivity : ComponentActivity(), Live.Listener {
     override fun dispatchKeyEvent(event: KeyEvent) =
         changing || pile.last().screen.onKey(event) || super.dispatchKeyEvent(event)
 
+    private var askedUpdate = false
+
+    /** Once each time KetChi is opened, and only on the first screen, never over a movie. */
+    private fun lookForUpdate() {
+        if (askedUpdate) return
+        askedUpdate = true
+        thread {
+            val newer = Updates.newer(applicationContext) ?: return@thread
+            runOnUiThread { if (isStarted && !changing && pile.size == 1) open(UpdateScreen(this, newer)) }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        lookForUpdate()
+        if (pile.size > 1) pile.last().screen.onLink() // they may have allowed something meanwhile
         isStarted = true
         moveSky.run()
         live.listener = this
@@ -341,8 +388,9 @@ class MainActivity : ComponentActivity(), Live.Listener {
     }
 
     override fun onStop() {
-        pile.last().screen.onLeft()
         super.onStop()
+        if (speaking) return // the movie goes on behind that page
+        pile.last().screen.onLeft()
         isStarted = false
         // Built again in another look, the new one has already taken over.
         if (live.listener === this) {
