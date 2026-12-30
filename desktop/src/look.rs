@@ -99,6 +99,11 @@ fn fonts() -> FontDefinitions {
             break;
         }
     }
+    // The phone's emojis, on every computer. They come right behind the letters, or the system's own would be taken.
+    let emojis = FontData::from_static(include_bytes!("../fonts/Noto-COLRv1.ttf"));
+    fonts.font_data.insert("emojis".into(), Arc::new(emojis));
+    let all = fonts.families.entry(FontFamily::Proportional).or_default();
+    all.insert(all.len().min(1), "emojis".into());
     let others = fonts.families[&FontFamily::Proportional].clone();
     fonts.families.entry(medium()).or_default().extend(others);
     fonts
@@ -299,4 +304,23 @@ pub fn glow(painter: &egui::Painter, middle: Pos2, radius: f32, colour: Color32,
         mesh.add_triangle(1 + next, 1 + ROUND + n, 1 + ROUND + next);
     }
     painter.add(Shape::mesh(mesh));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Otherwise some computers would show their own for it, and the two of them different pictures.
+    #[test]
+    fn every_emoji_of_ours_is_in_our_font() {
+        let mut only = FontDefinitions::empty();
+        let content = include_bytes!("../fonts/Noto-COLRv1.ttf");
+        only.font_data.insert("emojis".into(), Arc::new(FontData::from_static(content)));
+        only.families.insert(FontFamily::Proportional, vec!["emojis".into()]);
+        let mut fonts = egui::epaint::text::Fonts::new(Default::default(), only);
+        let used = ketchi_link::PICTURES.concat() + "😄😂😎😢👻🥺🐰🩵📞📱🎤💤🤫";
+        for emoji in used.chars().filter(|emoji| *emoji != '\u{FE0F}') {
+            assert!(fonts.has_glyph(&FontId::proportional(20.0), emoji), "{emoji}");
+        }
+    }
 }

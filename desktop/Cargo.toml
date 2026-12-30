@@ -22,6 +22,9 @@ drive = []
 
 [dependencies]
 eframe = { version = "0.38", default-features = false, features = ["clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
+# Colours for the emojis. eframe has no switch for this one.
+egui = { version = "0.38", default-features = false }
+epaint = { version = "0.38", default-features = false, features = ["color_fonts"] }
 iana-time-zone = "0.1"
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 ketchi-client = { path = "../rust/client" }

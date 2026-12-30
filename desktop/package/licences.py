@@ -30,6 +30,8 @@ with open(f"{desktop}/THIRD-PARTY-LICENSES.txt", "w", encoding="utf-8") as out:
               "the one on the computer.\n")
     for text, users in sorted(texts.items(), key=lambda t: sorted(t[1])[0]):
         out.write(f"\n{'=' * 80}\nUsed by: {', '.join(sorted(users))}\n\n{text}\n")
+    noto = open(f"{desktop}/fonts/OFL.txt", encoding="utf-8").read().strip()
+    out.write(f"\n{'=' * 80}\nUsed by: Noto Color Emoji, by Google\n\n{noto}\n")
     apache = open(f"{desktop}/../docs/licences/apache.txt", encoding="utf-8").read().split("\n", 1)[1].strip()
     out.write(f"\n{'=' * 80}\nThe Apache License 2.0, for everything above and below that offers it\n\n{apache}\n")
     out.write(f"\n{'=' * 80}\nThese name their licence but come without its text: {', '.join(missing)}\n")

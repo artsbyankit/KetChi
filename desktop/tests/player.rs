@@ -16,7 +16,7 @@ fn movie(name: &str) -> PathBuf {
 
 fn engine() -> Option<Engine> {
     if let Err(problem) = check() {
-        assert!(std::env::var("KETCHI_NEEDS_MPV").unwrap_or_default().is_empty(), "{problem}");
+        assert!(std::env::var("KETCHI_NEEDS_MPV").as_deref() != Ok("1"), "{problem}");
         eprintln!("NOT TESTED: {problem}");
         return None;
     }
