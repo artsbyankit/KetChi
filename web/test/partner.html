@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Test partner</title>
+<p>Plays the partner's phone in a call, for the web app in another tab. Start <code>TEST_RELAY=http://127.0.0.1:PORT node serve.js</code>,
+then open this page with <code>#ROOMCODE</code>. Written apart from js/call.js, after Call.kt.</p>
+<button id="ring">Call the web app</button> <button id="end">Hang up</button>
+<pre id="log"></pre>
+<canvas id="rabbit" width="640" height="480"></canvas>
+<video id="theirs" autoplay playsinline muted width="320"></video>
+<script type="module" src="partner.js"></script>
