@@ -10,6 +10,7 @@ KetChi itself is under the MIT licence. The app also contains:
 | [Kotlin and its coroutines](https://kotlinlang.org) | The Android app | Apache 2.0 |
 | [iroh](https://github.com/n0-computer/iroh) 1.7 | The encrypted connection from phone to phone | MIT or Apache 2.0 |
 | Rust libraries listed in `rust/Cargo.lock`, among them tokio, axum, reqwest, rustls and serde | Relay and syncing | Mostly MIT or Apache 2.0; each names its own |
+| [wasm-bindgen](https://github.com/wasm-bindgen/wasm-bindgen) 0.2.131 | KetChi in a browser. All its libraries are in `web/public/licences.txt` | MIT or Apache 2.0 |
 
 libVLC is used unchanged, as a separate library (`libvlc.so`) inside the app. You may replace it with
 your own version: change the version in `app/build.gradle.kts` and build the app again.

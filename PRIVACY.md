@@ -35,6 +35,27 @@ the picture and sound of a call use the encryption that is usual for video calls
 If someone gives you the address of a KetChi server to use instead of pairing, whoever runs it can read your messages and
 dates. Pairing doesn't use such a server.
 
+## KetChi in a browser
+
+On iPhone, iPad and laptop, KetChi is a website. There is no account, no tracking and no cookie here either, and
+whoever makes KetChi receives nothing from you.
+
+- **What stays in your browser:** your messages, voice messages, secret notes, shared list, settings, the connection to your
+  partner, and where you stopped in your last movies. Deleting the website's data deletes all of it. Safari may do that by itself after
+  7 days without a visit, unless KetChi is on your Home Screen.
+- **Your movie** is played from your device. It isn't uploaded anywhere.
+- **What your partner's phone gets** is the same as from another phone, except the movie: a browser can't send it.
+- **Where the page comes from:** GitHub delivers KetChi's files. It sees your internet address and keeps it for security, as it
+  does for all its pages. It doesn't see your code, messages or movies. A website is loaded anew each time, so you trust GitHub
+  and us to deliver the real KetChi each time; the Android app is checked by its signature instead.
+- **On the way to your partner:** browsers can't connect to a phone as directly as two phones can. Everything except calls passes
+  through the free public servers of iroh. It is encrypted from end to end, so they can't read it. They see both internet
+  addresses, when you are connected, and how much is sent.
+- **Calls** go straight to your partner's phone, encrypted. To set one up, your browser asks a Cloudflare server
+  (`stun.cloudflare.com`) for its own internet address.
+- **What KetChi asks for:** the camera and microphone, only for calls. During a call, KetChi also checks how loud you two are, to
+  make the movie quieter. It keeps nothing of that.
+
 ## What KetChi asks for
 
 - **All files:** to find movies and subtitles by itself, and to delete a finished movie if you say so. You can refuse and
