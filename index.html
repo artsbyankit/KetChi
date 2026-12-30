@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Nothing from anywhere else runs or loads. serve.js sends the same rules, but not every host can. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>KetChi</title>
+  <meta name="description" content="Movie night for two bunnies, however far apart you are.">
+  <meta name="theme-color" content="#3781FC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1951FC" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="KetChi">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <script src="js/look.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <svg hidden>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7.5 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.7L9 3.96a1 1 0 0 0-1.5.84z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4h2.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm7.5 0H17a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></symbol>
+    <symbol id="i-earlier" viewBox="0 0 24 24"><path d="M12 5a7.5 7.5 0 1 1-7.2 5.4M12 5l3-3M12 5l3 3"/><text x="12" y="15.4" fill="currentColor" stroke="none" font-size="7.5" font-weight="600" text-anchor="middle">5</text></symbol>
+    <symbol id="i-later" viewBox="0 0 24 24"><path d="M12 5a7.5 7.5 0 1 0 7.2 5.4M12 5 9 2M12 5 9 8"/><text x="12" y="15.4" fill="currentColor" stroke="none" font-size="7.5" font-weight="600" text-anchor="middle">15</text></symbol>
+    <symbol id="i-call" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12" height="11" rx="2"/><path d="m15 11 6-3.5v9L15 13"/></symbol>
+    <symbol id="i-off" viewBox="0 0 24 24"><rect x="3" y="6.5" width="12" height="11" rx="2"/><path d="m15 11 6-3.5v9L15 13M4 3l16 18"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M4 3l16 18"/></symbol>
+    <symbol id="i-hang" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 9c-4 0-7.5 1.2-9.3 3.2-.7.8-.6 2 .2 3l.8 1c.5.6 1.3.8 2 .5l2.6-1.1c.7-.3 1.1-1 1-1.7l-.1-1.3a11 11 0 0 1 5.6 0l-.1 1.3c-.1.7.3 1.4 1 1.7l2.6 1.1c.7.3 1.5.1 2-.5l.8-1c.8-1 .9-2.2.2-3C19.5 10.2 16 9 12 9z"/></symbol>
+    <symbol id="i-words" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/></symbol>
+    <symbol id="i-small" viewBox="0 0 24 24"><path d="M20.5 11V6.5A1.5 1.5 0 0 0 19 5H5a1.5 1.5 0 0 0-1.5 1.5v11A1.5 1.5 0 0 0 5 19h5"/><rect fill="currentColor" stroke="none" x="12.5" y="13" width="8.5" height="6.5" rx="1.2"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/></symbol>
+    <symbol id="i-size" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m9 9.5-2.5 2.5L9 14.5M15 9.5l2.5 2.5-2.5 2.5"/></symbol>
+    <symbol id="i-secret" viewBox="0 0 24 24"><path d="M5.5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM4 7.2l5.6 4.4M20 7.2l-5.6 4.4"/><path fill="currentColor" stroke="none" d="M12 16.6c-.3 0-3-1.8-3-3.8a1.7 1.7 0 0 1 3-1.1a1.7 1.7 0 0 1 3 1.1c0 2-2.7 3.8-3 3.8z"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3.5 3.5v1.5h-11v-1.5L10 9zM12 14v7"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 20.5c-1 0-8.8-5.2-8.8-11a4.9 4.9 0 0 1 8.8-3a4.9 4.9 0 0 1 8.8 3c0 5.8-7.8 11-8.8 11z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  </svg>
+
+  <p id="demo" hidden><span>Demo<span class="more">: a pretend bunny</span></span><button id="demoEnd">End</button></p>
+
+  <main id="home" inert>
+    <div class="sky" aria-hidden="true"></div>
+    <header><button class="icon" id="openSettings" aria-label="Settings"><svg><use href="#i-settings"/></svg></button></header>
+    <div class="hero">
+      <img class="logo" src="icons/app-icon.svg" alt="" width="104" height="104">
+      <p class="pill" id="pill" hidden><svg><use href="#i-heart"/></svg><span></span></p>
+      <h1 id="title">Movie night for two bunnies</h1>
+      <p id="text" class="quiet">You both see it at the same second, however far apart your burrows are.</p>
+    </div>
+    <div class="rows">
+      <div class="carry" id="carry" hidden><button class="row" id="carryOn"><svg><use href="#i-play"/></svg><span><b>Hop back in</b><small id="carryWords"></small></span></button><button class="icon" id="carryOff" aria-label="Put this movie away"><svg><use href="#i-close"/></svg></button></div>
+      <button class="row" id="rowMovie" hidden><span><b>Movie</b><small id="movieName">Choose a file on this device</small></span><svg><use href="#i-next"/></svg></button>
+      <button class="row" id="rowDate" hidden><span><b>Movie date</b><small id="dateWords">When do you two want to snuggle up?</small></span><svg><use href="#i-next"/></svg></button>
+      <button class="row" id="rowNext" hidden><span><b>Watch next</b><small id="nextWords">Movies you two want to watch</small></span><svg><use href="#i-next"/></svg></button>
+      <button class="row" id="rowChat" hidden><span><b>Messages</b><small id="lastWords">Little notes for your bunny, movie or not</small></span><i id="homeDot" hidden></i><svg><use href="#i-next"/></svg></button>
+    </div>
+    <button class="primary" id="go">Connect with your bunny</button>
+    <button class="plain" id="tryDemo">Try it with a pretend bunny</button>
+    <p id="beta">Beta: not tried on a real iPhone or iPad yet</p>
+  </main>
+
+  <section id="pair" hidden aria-labelledby="pairTitle">
+    <div class="sky" aria-hidden="true"></div>
+    <header><button class="icon" id="pairBack" aria-label="Back"><svg><use href="#i-back"/></svg></button></header>
+    <div class="sheet">
+      <h1 id="pairTitle"></h1>
+      <p id="pairText" class="quiet"></p>
+      <form id="codeForm">
+        <div id="codeBoxes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><input id="code" aria-label="Code, 8 letters and numbers" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"></div>
+        <p id="codeNote" class="quiet" role="alert"></p>
+        <button class="primary">Use this code</button>
+      </form>
+      <p id="pictures" aria-live="polite"></p>
+      <div id="looking" class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <button class="primary" id="pairAgain" hidden>Try again</button>
+      <p id="homeScreen" class="card" hidden><b>On iPhone and iPad, add KetChi to your Home Screen first.</b> Tap Share, then Add to Home Screen, and connect there. Safari may delete what a website keeps after 7 days without a visit, and then you two would have to connect again.</p>
+    </div>
+  </section>
+
+  <section id="movie" hidden aria-label="Movie">
+    <div id="stage">
+      <video id="video" playsinline preload="auto" disableremoteplayback></video>
+      <div id="subtitles"></div>
+      <canvas id="reactions" aria-hidden="true"></canvas>
+      <canvas id="hands" aria-hidden="true"></canvas>
+      <button id="secretCard" hidden aria-live="polite"><small>A secret note from your bunny</small><b></b><span></span></button>
+      <button id="pinned" hidden title="Take this message down"><svg><use href="#i-pin"/></svg><span></span><svg><use href="#i-close"/></svg></button>
+      <p id="status" role="status" hidden></p>
+      <p id="count" hidden aria-live="assertive"></p>
+      <button id="unlock" class="primary" hidden>Tap to hop in</button>
+      <div id="call" hidden>
+        <video id="theirs" playsinline autoplay></video>
+        <video id="ours" playsinline autoplay muted></video>
+        <p id="callText"></p>
+      </div>
+      <div id="controls">
+        <div class="bar top">
+          <button class="icon" id="leave" aria-label="Close the movie"><svg><use href="#i-close"/></svg></button>
+          <span class="space"></span>
+          <button class="icon" id="hang" aria-label="End the call" hidden><svg><use href="#i-hang"/></svg></button>
+          <button class="icon" id="camera" aria-label="Video call"><svg><use href="#i-call"/></svg></button>
+          <button class="icon" id="mic" aria-label="Turn off my microphone" hidden><svg><use href="#i-mic"/></svg></button>
+          <button class="icon" id="openChat" aria-label="Messages"><svg><use href="#i-chat"/></svg><i id="movieDot" hidden></i></button>
+        </div>
+        <div class="middle">
+          <button class="icon" id="earlier" aria-label="Back 5 seconds"><svg><use href="#i-earlier"/></svg></button>
+          <button class="icon big" id="play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+          <button class="icon" id="later" aria-label="Forward 15 seconds"><svg><use href="#i-later"/></svg></button>
+        </div>
+        <div class="bottom">
+          <div id="preview" hidden><canvas id="previewPicture" hidden></canvas><span id="previewTime"></span></div>
+          <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Where you are in the movie">
+          <div class="bar">
+            <span id="time">0:00</span><span id="ends"></span>
+            <span class="space"></span>
+            <button class="icon" id="react" aria-label="Send a feeling" aria-expanded="false"><svg class="love"><use href="#i-heart"/></svg></button>
+            <button class="icon" id="size" aria-label="Change the picture size"><svg><use href="#i-size"/></svg></button>
+            <button class="icon" id="words" aria-label="Subtitles and sound" aria-expanded="false"><svg><use href="#i-words"/></svg></button>
+            <button class="icon" id="small" aria-label="Small window" hidden><svg><use href="#i-small"/></svg></button>
+            <button class="icon" id="full" aria-label="Full screen" hidden><svg><use href="#i-full"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div id="goodbye" hidden>
+        <h2>The end, bunnies 🐰🩵</h2>
+        <p id="watched"></p>
+        <button class="primary" id="another">One more, please</button>
+        <button class="plain" id="again">Watch again</button>
+      </div>
+      <aside id="languages" hidden aria-label="Subtitles and sound">
+        <button class="icon" id="languagesClose" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+        <div id="languageList"></div>
+      </aside>
+      <button id="still" hidden><b>Still awake, bunny?</b><small>Tap anywhere</small></button>
+      <div id="feelings" class="feelings" hidden role="group" aria-label="Feelings"></div>
+      <div id="ringing" hidden>
+        <p><b>Your bunny is calling 🩵</b><small>Use headphones if you can, or they hear the movie twice.</small></p>
+        <button class="plain" id="notNow">Not now</button>
+        <button class="primary" id="pickUp">Answer</button>
+      </div>
+    </div>
+  </section>
+
+  <aside id="chat" hidden aria-label="Messages">
+    <header><b>Messages</b><button class="icon" id="chatClose" aria-label="Close messages"><svg><use href="#i-close"/></svg></button></header>
+    <div id="lines" role="log" tabindex="0"></div>
+    <div id="chatFeelings" class="feelings" role="group" aria-label="Feelings"></div>
+    <div id="chips"></div>
+    <form id="chatForm">
+      <button type="button" class="icon" id="secret" aria-label="Hide a secret note"><svg><use href="#i-secret"/></svg></button>
+      <button type="button" class="icon" id="pin" aria-label="Pin this to the movie"><svg><use href="#i-pin"/></svg></button>
+      <input id="field" placeholder="Say something sweet…" aria-label="Your message" autocomplete="off" enterkeyhint="send" maxlength="2000">
+      <button class="icon" id="send" aria-label="Send"><svg><use href="#i-send"/></svg></button>
+    </form>
+  </aside>
+
+  <dialog id="datePage" class="page" aria-labelledby="dateTitle">
+    <h2 id="dateTitle">Movie date</h2>
+    <p id="dateText" class="quiet"></p>
+    <div id="dateChoices"></div>
+    <label class="row"><span><b>Another day and time</b></span><input type="datetime-local" id="dateField"></label>
+    <button class="row" id="dateCalendar"><span><b>Add to my calendar</b><small>It reminds you 15 minutes before</small></span></button>
+    <button class="row" id="dateRemove"><span><b>Remove the date</b></span></button>
+    <form method="dialog"><button class="primary">Done</button></form>
+  </dialog>
+
+  <dialog id="nextPage" class="page" aria-labelledby="nextTitle">
+    <h2 id="nextTitle">Watch next</h2>
+    <p id="nextText" class="quiet"></p>
+    <form id="nextForm"><input id="nextField" placeholder="Name of a movie" aria-label="Name of a movie" maxlength="120" autocomplete="off" enterkeyhint="done"><button class="icon" aria-label="Add to our list"><svg><use href="#i-plus"/></svg></button></form>
+    <ul id="nextList"></ul>
+    <form method="dialog"><button class="primary">Done</button></form>
+  </dialog>
+
+  <dialog id="secretPage" class="page" aria-labelledby="secretTitle">
+    <h2 id="secretTitle">Hide a secret note</h2>
+    <p class="quiet">It pops up when your bunny gets to that scene. Until then, KetChi keeps quiet about it.</p>
+    <form id="secretForm">
+      <p id="secretAt" aria-live="polite"></p>
+      <input type="range" id="secretPlace" step="1" aria-label="Where the note pops up">
+      <input id="secretWords" placeholder="Your note" aria-label="Your note" maxlength="300" autocomplete="off" enterkeyhint="done">
+      <button class="primary">Hide it</button>
+    </form>
+    <form method="dialog"><button class="plain">Not now</button></form>
+  </dialog>
+
+  <dialog id="forgetPage" class="page" aria-labelledby="forgetTitle">
+    <h2 id="forgetTitle">Forget this connection?</h2>
+    <p class="quiet">Only this browser forgets it, so your bunny should do the same on theirs. You can connect again any time with a new code. Hold a button for 5 seconds.</p>
+    <button class="hold" id="forgetKeep">Forget, keep our messages</button>
+    <button class="hold" id="forgetAll">Forget and delete our messages</button>
+    <p class="quiet">Deleted messages are gone from this browser for good.</p>
+    <form method="dialog"><button class="primary">Stay together 🩵</button></form>
+  </dialog>
+
+  <dialog id="settings" class="page" aria-labelledby="settingsTitle">
+    <h2 id="settingsTitle">Settings</h2>
+    <p id="reach" class="quiet"></p>
+    <label class="row"><span><b>Look</b></span><select id="look"><option value="">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label class="row"><span><b>Fewer animations</b><small>Calmer, and easier on slow devices</small></span><input type="checkbox" id="motion"></label>
+    <button class="row" id="disconnect"><span><b>Forget this connection</b><small>To remove it, or to connect with someone else</small></span></button>
+    <button class="row" id="deleteChat"><span><b>Delete our messages</b><small>Only from this browser. Your bunny keeps theirs.</small></span></button>
+    <p class="quiet">No account and no tracking. Your messages and your connection are kept only in this browser. The movie file stays on this device. Everything to your bunny is encrypted. It passes a free helper by iroh that can’t read it; only calls go straight to them. To set up a call, this browser asks a Cloudflare server for its own internet address.</p>
+    <p id="version" class="quiet"></p>
+    <p class="quiet">This is a beta. It hasn’t been tried on a real iPhone or iPad yet.</p>
+    <p class="quiet"><a href="licences.txt" target="_blank">Licences of the software in KetChi</a></p>
+    <form method="dialog"><button class="primary">Done</button></form>
+  </dialog>
+
+  <input type="file" id="movieFile" hidden accept="video/*,.mkv,.m4v,.mov">
+  <input type="file" id="wordsFile" hidden accept=".srt,.vtt,text/vtt">
+  <p id="toast" role="status" hidden></p>
+</body>
+</html>

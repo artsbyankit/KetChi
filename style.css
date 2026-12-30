@@ -1,0 +1,377 @@
+/* The colours are those of the Android app: res/values/colors.xml and values-night. */
+:root {
+  color-scheme: light dark;
+  --blue: #93b6e7; --pink: #f9b8b9; --heart: #7ccbf5; --on-pastel: #262626;
+  --sky-pale: #cbe9fdd9; --sky-top: #3781fc; --sky-middle: #2e9be8; --sky-deep: #1951fcf2;
+  --page: #fff; --text: #141414; --quiet: #14141499; --line: #14141414; --field: #1414140d; --ink: #141414; --on-ink: #fff;
+  --theirs: #e9e9eb; --card: #f3f7fd; --pill: #ffffffb3;
+  --spring: cubic-bezier(.3, 1.5, .5, 1); --glide: cubic-bezier(.2, .8, .2, 1);
+  --top: env(safe-area-inset-top, 0px); --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px); --left: env(safe-area-inset-left, 0px);
+  --tall: 100dvh;
+}
+/* Written twice, as older Safari versions can't choose between two colours by themselves. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-look="light"]) {
+    --sky-pale: #93b6e78c; --sky-top: #1951fc; --sky-middle: #0b2cb1; --sky-deep: #0b2cb1f2;
+    --page: #000; --text: #fff; --quiet: #ffffffa6; --line: #ffffff24; --field: #ffffff1f; --ink: #fff; --on-ink: #141414;
+    --theirs: #3a3a3c; --card: #161616; --pill: #1414148c;
+  }
+}
+:root[data-look="dark"] {
+  color-scheme: dark;
+  --sky-pale: #93b6e78c; --sky-top: #1951fc; --sky-middle: #0b2cb1; --sky-deep: #0b2cb1f2;
+  --page: #000; --text: #fff; --quiet: #ffffffa6; --line: #ffffff24; --field: #ffffff1f; --ink: #fff; --on-ink: #141414;
+  --theirs: #3a3a3c; --card: #161616; --pill: #1414148c;
+}
+:root[data-look="light"] { color-scheme: light; }
+
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overscroll-behavior: none; }
+/* Safari paints the edges around the page in these colours, so they go dark with the movie. */
+html { background: var(--page); }
+html:has(.watching) { background: #000; color-scheme: dark; }
+body {
+  background: inherit; color: var(--text); overflow: hidden;
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Segoe UI", sans-serif;
+}
+button, input { font: inherit; color: inherit; border: 0; background: none; touch-action: manipulation; }
+button { cursor: pointer; transition: scale .38s var(--spring); user-select: none; -webkit-user-select: none; }
+button:active { scale: .97; transition-duration: .09s; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2.5px solid var(--heart); outline-offset: 2px; }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+h1 { font-size: 26px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; }
+.quiet { color: var(--quiet); text-wrap: pretty; }
+.icon { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; position: relative; padding: 0; flex: none; }
+.icon:active { scale: .82; }
+.icon i, .row i { width: 9px; height: 9px; border-radius: 50%; background: var(--heart); }
+.icon i { position: absolute; top: 9px; right: 9px; }
+.primary { min-height: 54px; padding: 0 28px; border-radius: 27px; background: var(--ink); color: var(--on-ink); font-weight: 600; width: 100%; }
+.plain { min-height: 48px; padding: 0 20px; border-radius: 24px; font-weight: 500; }
+@media (hover: hover) {
+  .icon:hover { background: #8080802e; }
+  .plain:hover, .row:hover b { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+#demo {
+  position: fixed; z-index: 30; top: calc(var(--top) + 10px); left: 50%; translate: -50%; display: flex; align-items: center;
+  gap: 4px; padding-left: 14px; border-radius: 18px; background: var(--pink); color: var(--on-pastel); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+/* On an upright phone there are buttons beside it during a movie. */
+@media (max-width: 480px) { :is(.watching, .chatting) #demo .more { display: none; } }
+#demo button { padding: 0 14px 0 10px; height: 36px; text-decoration: underline; text-underline-offset: 2px; }
+
+/* The soft sky. It fades into the page. */
+.sky {
+  position: absolute; inset: 0 0 auto; height: 68%; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(transparent 45%, color-mix(in srgb, var(--page) 60%, transparent) 74%, var(--page) 98%),
+    radial-gradient(60% 34% at 55% 62%, var(--sky-pale), transparent),
+    radial-gradient(62% 52% at 104% 44%, var(--sky-deep), transparent),
+    radial-gradient(70% 58% at 10% 8%, var(--sky-pale), transparent),
+    linear-gradient(var(--sky-top), var(--sky-middle));
+}
+
+/* Fills the whole page, and fades into its colour by itself. */
+.clouds { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+#home, #pair { position: fixed; inset: 0; z-index: 0; overflow: hidden auto; display: flex; flex-direction: column; align-items: center; padding: var(--top) max(20px, var(--right)) calc(var(--bottom) + 16px) max(20px, var(--left)); }
+#home > header, #pair > header { align-self: stretch; display: flex; min-height: 56px; align-items: center; color: #fff; }
+#home > header { justify-content: flex-end; }
+.hero { flex: 1; width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; gap: 10px; padding: 12px 0 24px; }
+.logo { margin: auto; border-radius: 26px; }
+.pill { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 20px; background: var(--pill); font-size: 14px; }
+.pill svg, .love { color: var(--heart); }
+.pill svg { width: 16px; height: 16px; opacity: .35; }
+.rows { width: 100%; max-width: 420px; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 6px; text-align: left; border-top: 1px solid var(--line); }
+.row span { flex: 1; min-width: 0; }
+.row b, .row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row b { font-weight: 500; }
+.row small { color: var(--quiet); font-size: 14px; }
+.row svg { width: 20px; height: 20px; opacity: .6; }
+.carry { display: flex; align-items: center; border-radius: 20px; background: var(--field); padding: 0 6px 0 14px; margin-bottom: 8px; }
+.carry .row { border: 0; flex: 1; min-width: 0; padding: 10px 0; }
+.carry .icon { flex: none; opacity: .6; }
+#home .primary { max-width: 420px; margin-top: 14px; flex: none; }
+#home .plain { margin-top: 4px; flex: none; }
+#beta { flex: none; font-size: 13px; color: var(--quiet); text-align: center; }
+
+.sheet { flex: 1; width: calc(100% + 40px); max-width: 480px; margin-top: 40px; padding: 32px 24px; background: var(--page); border-radius: 32px 32px 0 0; text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center; animation: rise .42s var(--glide); }
+#codeForm { width: 100%; display: grid; gap: 12px; margin-top: 8px; }
+/* A small box for each letter, as on the phone and the TV. The field itself lies on top and can't be seen. */
+#codeBoxes { position: relative; display: flex; justify-content: center; gap: 6px; }
+#codeBoxes i { flex: 0 1 44px; aspect-ratio: 1 / 1.3; display: grid; place-items: center; border-radius: 10px; background: var(--field); border: 2px solid transparent; font: 600 22px/1 system-ui, sans-serif; }
+#codeBoxes i:nth-of-type(4) { margin-right: 8px; }
+#codeBoxes:focus-within i.here { border-color: var(--blue); }
+#code { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; text-transform: uppercase; }
+#codeNote:empty { display: none; }
+#pictures { white-space: nowrap; font-size: min(52px, 13vw); letter-spacing: .1em; line-height: 1.5; animation: pop .42s var(--spring); }
+#pictures:empty { display: none; }
+.dots { display: flex; gap: 8px; padding: 12px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--heart); animation: bob 1.1s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .14s; }
+.dots i:nth-child(3) { animation-delay: .28s; }
+.card { background: var(--card); border-radius: 20px; padding: 16px 18px; font-size: 14px; text-align: left; }
+
+/* The movie. Always dark, whatever the rest is. */
+#movie, .watching #chat { --page: #000; --text: #fff; --quiet: #ffffffa6; --line: #ffffff24; --field: #ffffff1f; --ink: #fff; --on-ink: #141414; --theirs: #3a3a3c; color: #fff; }
+#movie { position: fixed; inset: 0; margin-top: var(--shift, 0px); height: var(--tall); background: #000; z-index: 5; }
+#stage { position: absolute; inset: 0; overflow: hidden; transition: right .34s var(--glide), bottom .34s var(--glide); }
+#video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* Their place is worked out in app.js, and the controls push the lines up while they show. */
+#subtitles { position: absolute; z-index: 2; left: 4%; right: 4%; bottom: max(var(--words, 5%), var(--bottom) + 4px); text-align: center; pointer-events: none; transition: bottom .25s var(--glide); font-size: clamp(17px, 2.6vmax, 34px); line-height: 1.3; font-weight: 500; text-shadow: 0 0 3px #000, 0 1px 6px #000c; }
+#subtitles p { width: fit-content; max-width: 100%; margin: 0 auto; padding: 1px 10px; border-radius: 8px; background: #0007; white-space: pre-line; text-wrap: balance; overflow-wrap: anywhere; }
+#subtitles.lights span { opacity: .43; transition: opacity .2s; }
+#subtitles.lights .lit { opacity: 1; }
+body:not(.calm) #subtitles { bottom: max(var(--words, 5%), var(--bottom) + 104px); }
+#reactions { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
+#hands { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+/* A finger that rests here holds hands, so the browser must not take it for something else. */
+#video, #controls { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#secretCard { position: absolute; z-index: 7; left: 50%; top: 50%; translate: -50% -50%; display: grid; justify-items: center; gap: 6px; max-width: min(84%, 420px); padding: 18px 24px; border-radius: 26px; background: var(--heart); color: var(--on-pastel); text-align: center; animation: pop .46s var(--spring); }
+#secretCard small { font-size: 14px; }
+#secretCard b { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+#secretCard :empty { display: none; }
+#controls { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: space-between; padding: calc(var(--top) + 6px) calc(var(--right) + 10px) calc(var(--bottom) + 6px) calc(var(--left) + 10px); background: linear-gradient(#0009, transparent 26%, transparent 66%, #000a); transition: opacity .25s; }
+.calm #controls { opacity: 0; pointer-events: none; }
+.calm #stage { cursor: none; }
+.bar { display: flex; align-items: center; }
+.space { flex: 1; }
+.middle { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; display: flex; align-items: center; gap: 28px; }
+.big { width: 76px; height: 76px; }
+.big svg { width: 46px; height: 46px; }
+#play::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid transparent; }
+#play.loading::after { border-color: var(--heart) transparent transparent; }
+#earlier svg, #later svg { width: 32px; height: 32px; }
+#hang { color: var(--pink); }
+#time { font-size: 14px; font-variant-numeric: tabular-nums; padding-left: 8px; }
+.bottom { position: relative; }
+#preview { position: absolute; bottom: calc(100% + 6px); left: 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; animation: fade .15s; }
+#previewPicture { width: clamp(120px, 24vw, 200px); height: auto; border-radius: 12px; box-shadow: 0 4px 20px #0009; background: #000; }
+#previewTime { padding: 3px 12px; border-radius: 14px; background: #141414d9; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#ends { font-size: 14px; color: #ffffffa6; padding-left: 12px; white-space: nowrap; }
+/* At the side, or below on an upright screen, so the movie stays in sight. */
+#languages { position: absolute; z-index: 7; inset: 0 0 0 auto; width: calc(280px + var(--right)); padding: calc(var(--top) + 6px) calc(var(--right) + 12px) calc(var(--bottom) + 12px) 12px; background: #141414e6; overflow: hidden auto; overscroll-behavior: contain; animation: beside .34s var(--glide); }
+#languagesClose { position: absolute; right: calc(var(--right) + 8px); top: calc(var(--top) + 6px); }
+#languages h3 { font-size: 15px; font-weight: 500; color: #ffffffa6; padding: 12px 14px 6px; }
+#languages h3 ~ h3 { padding-top: 22px; }
+#languageList button { display: block; width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 16px; text-align: left; overflow-wrap: anywhere; }
+#languageList button[aria-pressed="true"] { background: #fff; color: #141414; font-weight: 600; }
+@media (hover: hover) { #languageList button:not([aria-pressed="true"]):hover { background: #ffffff1a; } }
+@media (orientation: portrait) {
+  #languages { inset: auto 0 0; width: auto; max-height: 46%; border-radius: 24px 24px 0 0; padding-left: calc(var(--left) + 12px); animation-name: rise; }
+  .chatting #languages { max-height: 100%; }
+}
+#seek { -webkit-appearance: none; appearance: none; width: calc(100% - 16px); margin: 0 8px; height: 32px; cursor: pointer; display: block; }
+#seek::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fff var(--part, 0%), #ffffff4d var(--part, 0%)); }
+#seek::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fff var(--part, 0%), #ffffff4d var(--part, 0%)); }
+#seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; margin-top: -6px; }
+#seek::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
+#status, #pinned { position: absolute; left: 50%; translate: -50%; z-index: 4; padding: 10px 18px; border-radius: 22px; background: #141414d9; color: #fff; font-size: 15px; max-width: min(84%, 420px); text-align: center; }
+#status { top: calc(var(--top) + 62px); transition: opacity .25s; }
+.calm #status:not(.stays) { opacity: 0; }
+#pinned { bottom: calc(var(--bottom) + 104px); display: flex; align-items: center; gap: 10px; background: var(--heart); color: var(--on-pastel); font-weight: 600; font-size: 17px; animation: pop .42s var(--spring); }
+#pinned svg { width: 20px; height: 20px; }
+#count { position: absolute; inset: 0; display: grid; place-items: center; z-index: 5; font-size: min(38vh, 180px); font-weight: 700; background: #0006; pointer-events: none; }
+#count span { animation: count .85s var(--glide) both; }
+#unlock { position: absolute; z-index: 6; left: 50%; top: 50%; translate: -50% -50%; width: auto; }
+
+/* Covers the whole movie, so the tap that answers does nothing else. */
+#still { position: absolute; inset: 0; z-index: 8; width: 100%; display: grid; align-content: end; justify-items: center; padding: 0 0 calc(var(--bottom) + 84px); }
+#still:active { scale: 1; }
+#still b, #still small { background: #1c1c1ef2; padding: 0 26px; }
+#still b { padding-top: 14px; border-radius: 24px 24px 0 0; min-width: 260px; }
+#still small { padding-bottom: 14px; border-radius: 0 0 24px 24px; min-width: 260px; color: #ffffffa6; }
+#still > * { animation: rise .42s var(--glide); }
+
+#goodbye { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: auto auto; place-content: center; justify-items: center; gap: 10px 8px; padding: calc(var(--top) + 56px) 20px 20px; background: #000b; text-align: center; animation: fade .6s; }
+#goodbye > * { z-index: 1; }
+#goodbye h2, #goodbye p { grid-column: 1 / -1; max-width: 480px; overflow-wrap: anywhere; }
+#goodbye h2 { font-size: 30px; font-weight: 600; }
+#goodbye p { color: #ffffffa6; margin-bottom: 8px; text-wrap: balance; }
+#goodbye .primary { width: auto; }
+#goodbye button { white-space: nowrap; }
+@media (max-width: 400px) { #goodbye button { padding: 0 20px; } }
+.ended #reactions { z-index: 6; }
+.ended .middle, .ended .bottom { display: none; }
+.ended #controls { background: none; pointer-events: none; }
+.ended #controls .top { pointer-events: auto; }
+
+.feelings { display: flex; justify-content: center; }
+.feelings button { width: 44px; height: 48px; font-size: 25px; line-height: 1; display: grid; place-items: center; padding: 0; flex: 0 1 44px; }
+.feelings button:active { scale: 1.4; }
+.feelings svg { width: 27px; height: 27px; color: var(--heart); }
+#feelings { position: absolute; z-index: 6; right: calc(var(--right) + 12px); bottom: calc(var(--bottom) + 62px); background: #1c1c1eeb; border-radius: 26px; padding: 2px 8px; animation: pop .3s var(--spring); transform-origin: 80% 100%; }
+
+/* The partner sits softly in the movie, without a frame. */
+#call { position: absolute; z-index: 2; width: clamp(120px, 24%, 260px); aspect-ratio: 3 / 4; right: calc(var(--right) + 14px); top: calc(var(--top) + 64px); touch-action: none; cursor: grab; }
+#theirs { width: 100%; height: 100%; object-fit: cover; -webkit-mask: radial-gradient(closest-side, #000 72%, transparent); mask: radial-gradient(closest-side, #000 72%, transparent); }
+#ours { position: absolute; width: 34%; aspect-ratio: 3 / 4; right: 2%; bottom: 2%; object-fit: cover; border-radius: 14px; scale: -1 1; }
+#callText { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 14px; pointer-events: none; text-shadow: 0 1px 6px #000; }
+#ringing { position: absolute; z-index: 7; left: 50%; translate: -50%; bottom: calc(var(--bottom) + 24px); width: min(92%, 440px); background: #1c1c1ef2; border-radius: 28px; padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; animation: rise .42s var(--glide); }
+#ringing p { grid-column: 1 / -1; text-align: center; }
+#ringing small { display: block; color: #ffffffa6; }
+
+/* Messages: beside everything on a wide screen, below the movie on an upright phone. */
+#chat { position: fixed; z-index: 10; inset: 0 0 auto auto; margin-top: var(--shift, 0px); width: calc(360px + var(--right)); height: var(--tall); padding: var(--top) var(--right) var(--bottom) 0; background: var(--page); display: flex; flex-direction: column; border-left: 1px solid var(--line); animation: beside .34s var(--glide); }
+#chat > header { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 18px; }
+#lines { scrollbar-width: thin; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 10px 16px 12px; display: flex; flex-direction: column; }
+#lines > :first-child { margin-top: auto; }
+.when, .note { text-align: center; font-size: 12px; color: var(--quiet); margin: 14px 0 6px; }
+.note { margin: 6px 0 0; text-align: right; }
+.said { position: relative; max-width: 78%; padding: 7px 13px 8px; border-radius: 18px; margin-top: 2px; overflow-wrap: anywhere; white-space: pre-wrap; align-self: flex-start; background: var(--theirs); text-align: left; }
+.said.ours { align-self: flex-end; background: var(--heart); color: var(--on-pastel); }
+.said.new { animation: arrive .42s var(--spring); transform-origin: 0 100%; }
+.said.ours.new { transform-origin: 100% 100%; }
+.said.last { margin-bottom: 8px; }
+.said.last:not(.signs)::after { content: ""; position: absolute; bottom: 0; left: -6px; width: 17px; height: 17px; background: inherit; clip-path: path("M6 1Q6 13 0 17Q9 17.500 17 13L17 1z"); }
+.said.ours.last:not(.signs)::after { left: auto; right: -6px; scale: -1 1; }
+.said.signs { background: none; font-size: 36px; line-height: 1.15; padding: 2px; }
+.said .heart { position: absolute; top: -9px; width: 22px; height: 22px; border-radius: 50%; background: #262628; color: var(--heart); display: grid; place-items: center; animation: pop .46s var(--spring); }
+.said .heart svg { width: 14px; height: 14px; }
+.said:not(.ours) .heart { right: -9px; }
+.said.ours .heart { left: -9px; }
+.said.voice { display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px; }
+.said.voice button { width: 40px; height: 40px; display: grid; place-items: center; }
+.typing { align-self: flex-start; background: var(--theirs); border-radius: 18px; padding: 12px 14px; gap: 5px; margin-top: 4px; }
+.typing i { width: 7px; height: 7px; background: var(--quiet); }
+#chips { display: flex; gap: 6px; overflow: auto hidden; padding: 4px 14px 8px; scrollbar-width: none; flex: none; }
+#chips button { flex: none; height: 38px; padding: 0 14px; border-radius: 19px; background: var(--field); font-size: 14px; }
+#chatForm { display: flex; align-items: center; gap: 4px; padding: 4px 10px 10px; }
+#field { flex: 1; min-width: 0; height: 44px; border-radius: 22px; background: var(--field); padding: 0 16px; }
+#field::placeholder { color: var(--quiet); }
+#send { background: var(--heart); color: var(--on-pastel); width: 44px; height: 44px; margin-left: 4px; }
+.chatting.watching #stage { right: calc(360px + var(--right)); }
+body:not(.watching) #chatFeelings, body:not(.watching) #pin, body:not(.watching) #secret, body:not(.watching) #chips { display: none; }
+
+@media (max-width: 620px) and (orientation: portrait) {
+  #chat { width: 100%; border: 0; padding-right: 0; animation-name: rise; }
+}
+/* On an upright screen the movie keeps its shape on top, and the messages get the rest. */
+@media (orientation: portrait) {
+  .watching #chat { width: 100%; border: 0; animation-name: rise; top: calc(var(--top) + 56.25vw); height: calc(var(--tall) - var(--top) - 56.25vw); padding-top: 0; }
+  .chatting.watching #stage { right: 0; bottom: calc(var(--tall) - var(--top) - 56.25vw); }
+  .chatting.watching #stage #video { top: var(--top); height: calc(100% - var(--top)); }
+  .chatting.watching .middle { gap: 12px; }
+  .chatting.watching #controls .bottom .icon:not(#full):not(#words) { display: none; }
+  .chatting.watching #call { width: 26%; top: calc(var(--top) + 8px); }
+}
+/* After the movie the call matters more. */
+@media (orientation: landscape) {
+  .ended.calling #call { inset: calc(var(--top) + 8px) auto calc(var(--bottom) + 8px) calc(var(--left) + 8px) !important; width: 48%; aspect-ratio: auto; z-index: 3; }
+  .ended.calling #goodbye { left: 48%; }
+}
+/* On an upright screen a call gets room of its own below the movie: one above the other on a phone, side by side
+   where it is wide enough. With the messages open the partner floats in the movie again. */
+@media (orientation: portrait) {
+  .calling:not(.chatting) { --movie: calc(var(--top) + 56px); --below: calc(var(--movie) + 56.25vw + 10px); }
+  .calling:not(.chatting) #video { top: var(--movie); height: 56.25vw; }
+  .calling:not(.chatting) .middle { inset: var(--movie) 0 auto; height: 56.25vw; }
+  .calling:not(.chatting) #goodbye { inset: var(--movie) 0 auto; height: 56.25vw; padding: 8px; }
+  .calling:not(.chatting) #status { top: calc(var(--movie) + 12px); }
+  .calling:not(.chatting) #pinned { bottom: auto; top: calc(var(--below) - 70px); }
+  .calling:not(.chatting) #call {
+    inset: var(--below) calc(var(--right) + 10px) calc(var(--bottom) + 92px) calc(var(--left) + 10px) !important;
+    width: auto; aspect-ratio: auto; cursor: auto; touch-action: auto;
+    display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); grid-auto-rows: minmax(0, 1fr);
+  }
+  .calling:not(.chatting) :is(#theirs, #ours, #callText) { position: static; width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; border-radius: 24px; -webkit-mask: none; mask: none; }
+  .calling:not(.chatting) :is(#theirs, #callText) { grid-area: 1 / 1; }
+  .calling:not(.chatting) #callText:not(:empty) { background: #1c1c1e; }
+}
+@media (max-height: 720px) and (orientation: portrait) {
+  .logo { width: 72px; height: 72px; border-radius: 18px; }
+  .row { min-height: 56px; padding: 6px; }
+}
+@media (orientation: portrait) and (max-width: 620px) {
+  .chatting #goodbye { padding: calc(var(--top) + 44px) 10px 8px; }
+  :is(.chatting, .calling) #goodbye { gap: 4px 6px; }
+  :is(.chatting, .calling) #goodbye h2 { font-size: 21px; }
+  :is(.chatting, .calling) #goodbye button { min-height: 44px; padding: 0 18px; }
+}
+@media (orientation: portrait) {
+  .chatting #previewPicture { width: 96px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #home { display: grid; grid-template: auto 1fr auto auto / 1fr 1fr; column-gap: 32px; justify-items: center; align-items: center; }
+  #home > header { grid-column: 1 / -1; min-height: 48px; justify-self: end; }
+  .hero { grid-row: 2 / 5; justify-content: center; padding: 0; }
+  .logo { width: 72px; height: 72px; margin: 0; border-radius: 18px; }
+  .sky { height: 100%; }
+  .rows { align-self: end; }
+  .sheet { margin-top: 0; padding-top: 20px; }
+  .row { min-height: 56px; padding: 6px; }
+  #chat { width: calc(300px + var(--right)); }
+  .chatting.watching #stage { right: calc(300px + var(--right)); }
+  #chips { display: none; }
+}
+@media (min-width: 700px) and (min-height: 600px) {
+  h1 { font-size: 32px; }
+  .hero { flex: 0 1 auto; margin-top: auto; padding-top: 0; }
+  .logo { margin: 0 0 40px; }
+  #home::after { content: ""; flex: 0 1 12vh; }
+  .sky { height: 74%; }
+  .sheet { flex: none; margin: auto; border-radius: 32px; width: 100%; padding: 44px 36px; translate: 0 -6vh; }
+}
+
+.page { width: min(92vw, 420px); border: 0; border-radius: 28px; padding: 24px; background: var(--page); color: var(--text); margin: auto; max-height: 90dvh; }
+.page[open] { animation: rise .34s var(--glide); }
+.page::backdrop { background: #0008; }
+.page h2 { font-size: 21px; margin-bottom: 6px; }
+.page > p { font-size: 14px; margin: 0 0 14px; }
+.page .row small { white-space: normal; }
+#datePage label { flex-wrap: wrap; }
+.page select { appearance: none; -webkit-appearance: none; text-align-last: center; min-height: 44px; border: 0; border-radius: 14px; background: var(--field); color: inherit; font: inherit; padding: 0 12px; }
+.page input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--heart); margin-right: 6px; }
+.hold { position: relative; overflow: hidden; display: block; width: 100%; min-height: 52px; margin-bottom: 8px; border-radius: 26px; background: var(--field); font-weight: 500; touch-action: none; -webkit-touch-callout: none; }
+.hold::before { content: ""; position: absolute; inset: 0; background: #f9b8b999; transform: scaleX(0); transform-origin: 0 50%; }
+.hold.held::before { transform: none; transition: transform 5s linear !important; }
+#secret { color: var(--heart); margin-right: -8px; }
+#secretForm { display: grid; gap: 12px; margin: 14px 0 4px; }
+#secretAt { text-align: center; font-variant-numeric: tabular-nums; }
+#secretPlace { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: none; }
+#secretPlace::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+#secretPlace::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+#secretPlace::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--heart); margin-top: -9px; }
+#secretPlace::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--heart); }
+#secretPage .plain { display: block; margin: auto; }
+#secretWords { height: 48px; border-radius: 24px; background: var(--field); padding: 0 18px; }
+#dateField { min-height: 48px; border-radius: 16px; background: var(--field); padding: 0 14px; width: 100%; }
+#nextForm { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+#nextField { flex: 1; min-width: 0; height: 48px; border-radius: 24px; background: var(--field); padding: 0 18px; }
+#nextList { list-style: none; padding: 0; margin: 0 0 14px; }
+#nextList li { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); min-height: 64px; animation: arrive .42s var(--spring); }
+#nextList span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#nextList small { display: block; color: var(--quiet); font-size: 14px; }
+.page .primary { margin-top: 10px; }
+.page > .row + p { border-top: 1px solid var(--line); padding-top: 14px; }
+#toast { position: fixed; z-index: 40; left: 50%; translate: -50%; top: calc(var(--top) + 62px); width: max-content; max-width: min(88vw, 420px); padding: 12px 20px; border-radius: 22px; background: #262626; color: #fff; font-size: 15px; text-align: center; animation: rise .34s var(--glide); box-shadow: 0 4px 24px #0005; }
+
+.watching #toast { top: auto; bottom: calc(var(--bottom) + 92px); }
+.chatting.watching #toast { top: calc(var(--top) + 62px); bottom: auto; }
+
+@media (max-height: 480px) {
+  .watching #toast { top: calc(var(--top) + 62px); bottom: auto; }
+}
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes beside { from { opacity: 0; transform: translateX(40px); } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px) scale(.7); } }
+@keyframes count { from { opacity: 1; transform: scale(1.6); } to { opacity: .8; } }
+@keyframes bob { 30% { transform: translateY(-6px); } 60% { transform: none; } }
+@keyframes turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
+}
+:root[data-motion="less"] :is(*, ::before, ::after) { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
+/* The one sign that has to keep moving, or loading would look like standing still. */
+#play.loading::after { animation: turn 1s linear infinite !important; }
+
+/* Held upright, a phone has no room for one more button, and little use for it. */
+@media (max-width: 480px) { #size { display: none; } }
+.page a { color: inherit; }
