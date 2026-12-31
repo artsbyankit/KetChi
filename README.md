@@ -10,6 +10,8 @@
 
 <h3 align="center"><a href="https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi.apk">Download for Android</a></h3>
 
+<p align="center"><b><a href="docs/guide.md">How to use it</a></b>, in plain words</p>
+
 <p align="center">
   For phones with Android 11 or newer ·
   <a href="https://github.com/artsbyankit/KetChi/releases/latest/download/KetChi-TV.apk">For Android TV</a> ·
